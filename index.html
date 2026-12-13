@@ -3,20 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#14092a">
+<meta name="theme-color" content="#0d0f12">
 <title>VI Map</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css" rel="stylesheet">
+<link href="style.css?v=3" rel="stylesheet">
 </head>
 <body class="drive">
 <div id="map"></div>
-<div id="vignette"></div>
 
-<!-- top: search -->
 <header id="top">
   <button id="modeBtn" class="pill" title="Pause map (M / Esc)">MAP</button>
   <div id="searchWrap">
@@ -26,45 +24,42 @@
   <button id="profileBtn" class="pill" title="Switch car / walking">CAR</button>
 </header>
 
-<!-- nav instruction -->
 <section id="nav" hidden>
   <div id="navArrow"></div>
   <div id="navText"><b id="navDist"></b><span id="navInstr"></span></div>
-  <div id="navEta"></div>
 </section>
 
-<!-- minimap radar -->
-<div id="radar"><div id="mini"></div><div id="radarPlayer"></div><div id="radarN">N</div></div>
+<div id="radarBox">
+  <div id="radar"><div id="mini"></div><div id="radarPlayer"></div><div id="radarN">N</div></div>
+  <div id="radarDist" hidden></div>
+</div>
 
-<!-- speed + area name -->
 <div id="hudRight">
   <div id="area"><span id="areaName">Locating...</span><small id="areaSub"></small></div>
   <div id="speed"><b id="speedVal">0</b><small>MPH</small></div>
 </div>
 
-<!-- floating buttons -->
 <div id="fabs">
-  <button id="recenter" class="fab" title="Follow me">◎</button>
+  <button id="recenter" class="fab" title="Follow me (C)"><svg viewBox="0 0 24 24"><path d="M12 3l7 17-7-4-7 4z" fill="currentColor"/></svg></button>
+  <button id="awake" class="fab" title="Screen stays on while open" hidden><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 100 16 8 8 0 000-16zm0 3v5l4 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
 </div>
 
-<!-- pause legend -->
 <aside id="legend">
   <h2>Map</h2>
   <div id="wpBox"></div>
+  <div class="seg" id="themeSeg"><button data-theme="night">Night</button><button data-theme="day">Day</button></div>
   <h3>Your blips</h3>
   <ul id="blipList"></ul>
   <p class="hint">Right click or long press the map to set a waypoint or drop a blip.</p>
-  <div id="keys"><span>M</span> map <span>C</span> recentre <span>X</span> clear route</div>
+  <div id="keys"><span>M</span> map <span>C</span> recentre <span>X</span> clear route <span>T</span> day/night</div>
 </aside>
 
-<!-- context menu -->
 <div id="ctx" hidden>
   <button data-a="wp">Set waypoint</button>
   <button data-a="blip">Add blip here</button>
   <button data-a="cancel">Cancel</button>
 </div>
 
-<!-- blip dialog -->
 <div id="dlgBack" hidden>
   <form id="dlg">
     <h2 id="dlgTitle">New blip</h2>
@@ -82,7 +77,7 @@
 <div id="toast"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="mapstyle.js"></script>
-<script src="app.js"></script>
+<script src="mapstyle.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
