@@ -95,10 +95,7 @@ const map = new maplibregl.Map({
   attributionControl: false,
   dragRotate: true, touchPitch: true
 });
-map.addControl(new maplibregl.AttributionControl({
-  compact: true,
-  customAttribution: '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
-}));
+map.addControl(new maplibregl.AttributionControl({ compact: true }));
 
 const mini = new maplibregl.Map({
   container: 'mini', style: makeViStyle(true),
@@ -215,7 +212,7 @@ function followCamera(instant) {
     center: S.pos,
     bearing: drive ? S.heading : map.getBearing(),
     pitch: drive ? 60 : map.getPitch(),
-    zoom: instant ? 16.5 : map.getZoom(),
+    zoom: instant || map.getZoom() < 13.5 ? 16.5 : map.getZoom(),
     offset: drive ? [0, Math.min(140, window.innerHeight * 0.18)] : [0, 0],
     duration: instant ? 0 : 900, essential: true
   });
@@ -253,7 +250,7 @@ function areaLookup() {
   areaT = setTimeout(async () => {
     if (Date.now() - lastArea < 4000) return;
     lastArea = Date.now();
-    const c = S.pos && S.follow ? S.pos : map.getCenter().toArray();
+    const c = S.pos || map.getCenter().toArray();
     try {
       areaAbort?.abort(); areaAbort = new AbortController();
       const r = await fetch(`${PHOTON}/reverse?lon=${c[0]}&lat=${c[1]}&limit=1`, { signal: areaAbort.signal });
@@ -285,7 +282,7 @@ async function doSearch(q) {
   const c = S.pos || map.getCenter().toArray();
   try {
     searchAbort?.abort(); searchAbort = new AbortController();
-    const r = await fetch(`${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=7&lon=${c[0]}&lat=${c[1]}`, { signal: searchAbort.signal });
+    const r = await fetch(`${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=12&lon=${c[0]}&lat=${c[1]}`, { signal: searchAbort.signal });
     const j = await r.json();
     results = (j.features || []).map(f => {
       const p = f.properties;
@@ -293,7 +290,7 @@ async function doSearch(q) {
       const sub = [p.housenumber && p.name ? null : null, p.street, p.city || p.county, p.country].filter(Boolean)
         .filter(v => v !== name).join(', ');
       return { name, sub, ll: f.geometry.coordinates };
-    });
+    }).filter((r, i, a) => a.findIndex(o => o.name === r.name && haversine(o.ll, r.ll) < 1500) === i).slice(0, 6);
     selIdx = -1; paintResults();
   } catch (err) { if (err.name !== 'AbortError') toast('Search failed. Check your connection.'); }
 }
