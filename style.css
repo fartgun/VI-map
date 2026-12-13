@@ -192,3 +192,60 @@ body[data-ui=gta] #toast{font-size:22px;letter-spacing:.03em;border-left:4px sol
   #limit{width:58px;height:58px;font-size:25px;border-width:7px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- trip bar (phones) ---------- */
+#trip{display:none}
+#endTrip{height:44px;padding:0 16px;border-radius:var(--radius);border:0;background:#d4202a;color:#fff;font:18px var(--font);letter-spacing:.04em;cursor:pointer;flex:none}
+html,body{height:100dvh;overscroll-behavior:none}
+
+/* ---------- phone layout ---------- */
+@media (max-width:700px), (pointer:coarse) and (max-width:1024px){
+  /* search / trip bar at the bottom, in thumb reach */
+  #top{top:auto;bottom:calc(10px + var(--safe-b));align-items:flex-end}
+  #results{position:absolute;bottom:100%;left:0;right:0;margin:0 0 8px;max-height:52vh}
+  #results li{padding:13px 14px}
+  body.routing #searchWrap{display:none}
+  body.routing #trip{display:flex;flex:1;align-items:center;gap:10px;height:56px;padding:0 6px 0 14px;border-radius:var(--radius);
+    background:var(--panel);color:var(--ink);border:var(--bw) solid var(--line);box-shadow:var(--shadow);font-family:var(--font)}
+  #trip>div{flex:1;display:flex;flex-direction:column;line-height:1.05}
+  #tripEta{font-size:24px;font-weight:400}
+  #tripMeta{font-size:15px;color:var(--dim)}
+  body[data-ui=gta] #tripEta{font-size:27px;color:var(--accent)}
+  body[data-ui=gta] #tripMeta{font-size:19px}
+  .pill{height:56px;min-width:56px;padding:0 12px}
+  #search{height:56px}
+  body.routing .pill{height:56px}
+  /* turn instruction across the top */
+  #nav{top:calc(10px + var(--safe-t));left:10px;right:10px;max-width:none;padding:12px}
+  #navArrow{width:60px;height:60px}#navArrow svg{width:46px;height:46px}
+  #navInstr{font-size:22px}
+  body[data-ui=gta] #navInstr{font-size:28px}
+  /* buttons down the right edge, above the bottom bar */
+  #fabs{top:auto;right:10px;bottom:calc(80px + var(--safe-b))}
+  .fab{width:54px;height:54px}
+  .fab svg{width:26px;height:26px}
+  body.pause #fabs{right:10px}
+  /* main map is the radar on a phone */
+  #radarBox{display:none}
+  /* speed, limit and area bottom-left */
+  #hudRight{right:auto;left:10px;bottom:calc(80px + var(--safe-b));align-items:flex-start;max-width:calc(100% - 90px)}
+  #area{text-align:left}
+  body[data-ui=gta] #areaName{font-size:26px}
+  body[data-ui=gta] #areaSub{font-size:17px}
+  body[data-ui=uk] #areaName{font-size:17px}
+  #hudRight{flex-direction:row;flex-wrap:wrap;align-items:flex-end;gap:8px}
+  #limit{order:1}#speed{order:2}#area{order:4}
+  #hudRight::after{content:'';flex-basis:100%;order:3;height:0}
+  body.routing #profileBtn{display:none}
+  #tripEta,#tripMeta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #limit{width:60px;height:60px;font-size:26px;border-width:7px}
+  #toast{top:calc(110px + var(--safe-t))}
+  /* pause menu becomes a pull-up sheet */
+  #legend{left:0;right:0;top:auto;width:auto;max-height:72dvh;padding:18px 18px calc(84px + var(--safe-b));border-radius:18px 18px 0 0;transform:translateY(105%)}
+  body.pause #legend{transform:none}
+  body.pause #hudRight{display:none}
+  body.pause #fabs{display:none}
+  #top{z-index:7}
+  #legend h2{font-size:30px}
+  #ctx button{padding:15px 18px}
+}

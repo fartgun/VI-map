@@ -464,6 +464,8 @@ function drawRoute() {
   [map, mini].forEach(m => m.getSource('route')?.setData(d));
   $('nav').hidden = !S.route;
   $('radarDist').hidden = !S.route;
+  $('trip').hidden = !S.route;
+  document.body.classList.toggle('routing', !!S.route);
   renderWp();
 }
 function clearRoute() {
@@ -520,7 +522,10 @@ function progress() {
   $('nav').className = T().ui !== 'uk' ? '' : /^M\d/i.test(ref) ? 'sign-m' : /^A\d/i.test(ref) ? 'sign-p' : 'sign-l';
   const eta = R.dur * (remain / Math.max(R.dist, 1));
   const at = new Date(Date.now() + eta * 1000);
-  $('radarDist').textContent = `${fmtDist(remain)}  ·  ${fmtTime(eta)}  ·  ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  const hhmm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  $('radarDist').textContent = `${fmtDist(remain)}  ·  ${fmtTime(eta)}  ·  ${hhmm}`;
+  $('tripEta').textContent = hhmm + ' arrival';
+  $('tripMeta').textContent = `${fmtTime(eta)} · ${fmtDist(remain)}`;
   if (remain < 30) { toast('You have arrived at ' + S.dest.name, 4000); clearRoute(); }
 }
 const idxCache = new WeakMap();
@@ -599,6 +604,20 @@ function renderWp() {
   $('wpGo').onclick = () => { setMode('drive'); setFollow(true); followCamera(false); };
   $('wpClear').onclick = clearRoute;
 }
+
+$('endTrip').addEventListener('click', () => { clearRoute(); toast('Route ended'); });
+
+// ---------- install as an app ----------
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
+$('installBtn').addEventListener('click', async () => {
+  if (!installEvt) return;
+  installEvt.prompt(); const r = await installEvt.userChoice.catch(() => null);
+  if (r && r.outcome === 'accepted') $('installBtn').hidden = true;
+  installEvt = null;
+});
+window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; toast('VI Map installed'); });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // ---------- profile ----------
 $('profileBtn').addEventListener('click', () => {
