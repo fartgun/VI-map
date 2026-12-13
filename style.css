@@ -42,7 +42,7 @@ button,input{font:inherit;color:inherit}
 #radar{position:relative;width:100%;aspect-ratio:1.5;border-radius:14px;overflow:hidden;
   box-shadow:0 0 0 2px rgba(0,0,0,.85),0 4px 18px rgba(0,0,0,.5)}
 #mini{position:absolute;inset:0}
-#radarPlayer{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px}
+#radarPlayer{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px}
 #radarPlayer svg{width:100%;height:100%;display:block}
 #radarN{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#111;color:#fff;
   font:700 11px/18px var(--hud);text-align:center;box-shadow:0 0 0 1.5px #fff}
@@ -93,7 +93,7 @@ body.pause #fabs{right:calc(min(330px,88vw) + 14px)}
 .btn.ghost,button.ghost{background:transparent;border:1px solid var(--line)}
 
 /* markers */
-.player{width:30px;height:30px;pointer-events:none}
+.player{width:40px;height:40px;pointer-events:none}
 .player svg{width:100%;height:100%;filter:drop-shadow(0 1px 3px rgba(0,0,0,.8))}
 .blip{width:28px;height:28px;cursor:pointer;transition:transform .15s}
 .blip:hover{transform:scale(1.2)}
