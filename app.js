@@ -11,7 +11,8 @@ const DEFAULT_CENTER = [-0.1276, 51.5072];
 const LS_KEY = 'vimap.blips.v1';
 const LS_VIEW = 'vimap.view.v1';
 const LS_STYLE = 'vimap.style.v2';
-const OVERPASS = 'https://overpass-api.de/api/interpreter';
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+let opIdx = 0;
 
 // ---------- helpers ----------
 const $ = id => document.getElementById(id);
@@ -560,8 +561,14 @@ async function speedLimit() {
   try {
     limitAbort?.abort(); limitAbort = new AbortController();
     const q = `[out:json][timeout:8];way(around:25,${p[1]},${p[0]})[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"];out tags geom;`;
-    const r = await fetch(OVERPASS + '?data=' + encodeURIComponent(q), { signal: limitAbort.signal });
-    const j = await r.json();
+    let j = null;
+    for (let tries = 0; tries < OVERPASS.length && !j; tries++) {
+      try {
+        const r = await fetch(OVERPASS[opIdx] + '?data=' + encodeURIComponent(q), { signal: limitAbort.signal });
+        if (r.ok) j = await r.json(); else throw 0;
+      } catch (e) { if (e && e.name === 'AbortError') throw e; opIdx = (opIdx + 1) % OVERPASS.length; }
+    }
+    if (!j) { S.limitAt.t -= 8000; return; }
     let best = null;
     for (const w of j.elements || []) {
       if (!w.geometry) continue;
