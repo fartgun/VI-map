@@ -10,8 +10,8 @@ const PHOTON = 'https://photon.komoot.io';
 const DEFAULT_CENTER = [-0.1276, 51.5072];
 const LS_KEY = 'vimap.blips.v1';
 const LS_VIEW = 'vimap.view.v1';
-const LS_THEME = 'vimap.theme.v1';
-const PINK = '#ff2f92';
+const LS_STYLE = 'vimap.style.v2';
+const OVERPASS = 'https://overpass-api.de/api/interpreter';
 
 // ---------- helpers ----------
 const $ = id => document.getElementById(id);
@@ -77,14 +77,17 @@ const ARROWS = {
   round: '<circle cx="16" cy="14" r="6" fill="none" stroke="#fff" stroke-width="3"/><path d="M16 20v8" stroke="#fff" stroke-width="3"/>'
 };
 const arrowSvg = k => `<svg viewBox="0 0 32 32">${ARROWS[k] || ARROWS.straight}</svg>`;
-const PLAYER_SVG = '<svg viewBox="0 0 32 32"><path d="M16 3l10 25-10-6-10 6z" fill="#fff" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg>';
+const playerSvg = ui => ui === 'uk'
+  ? '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#1f5da8" stroke="#fff" stroke-width="3"/><path d="M20 8l8 20-8-4.5-8 4.5z" fill="#fff"/></svg>'
+  : '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#141414" stroke="#fff" stroke-width="2.5"/><path d="M20 8l8 20-8-4.5-8 4.5z" fill="#fff"/></svg>';
+const wpSvg = c => `<svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="14" fill="${c}" stroke="#222" stroke-width="3"/><circle cx="17" cy="17" r="5" fill="#fff"/></svg>`;
 
 // ---------- state ----------
 const S = {
   pos: null, acc: null, heading: 0, speed: 0,
   disp: null, dispHead: 0,          // smoothed values drawn on screen
   follow: true, mode: 'drive', profile: 'car',
-  theme: store.get(LS_THEME, 'night'),
+  theme: store.get(LS_STYLE, null), snap: null, limitAt: null,
   dest: null, route: null, stepIdx: 0, lastReroute: 0, routing: false, offCount: 0,
   blips: store.get(LS_KEY, []),
   ctxLngLat: null, ctxBlip: null, editing: null, camBusy: false
@@ -92,9 +95,13 @@ const S = {
 
 // ---------- maps ----------
 const saved = store.get(LS_VIEW, null);
+const firstRun = !S.theme;
+if (!viTheme(S.theme) || firstRun) S.theme = 'uk';
+const T = () => viTheme(S.theme);
+document.body.dataset.ui = T().ui;
 const map = new maplibregl.Map({
   container: 'map',
-  style: makeViStyle(false, S.theme),
+  style: makeViStyle(T(), false),
   center: saved?.c || DEFAULT_CENTER,
   zoom: saved?.z ?? 15.5,
   pitch: 60, bearing: 0, maxPitch: 75,
@@ -103,7 +110,7 @@ const map = new maplibregl.Map({
 map.addControl(new maplibregl.AttributionControl({ compact: true }));
 
 const mini = new maplibregl.Map({
-  container: 'mini', style: makeViStyle(true, S.theme),
+  container: 'mini', style: makeViStyle(T(), true),
   center: map.getCenter(), zoom: 14, interactive: false, attributionControl: false
 });
 
@@ -115,38 +122,70 @@ function ensureExtras(m, big) {
   const before = big && m.getLayer('buildings-3d') ? 'buildings-3d' : undefined;
   m.addLayer({ id: 'route-case', type: 'line', source: 'route',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': '#5a0a33', 'line-width': big ? 13 : 8, 'line-opacity': 0.9 } }, before);
+    paint: { 'line-color': T().c.routeCase, 'line-width': big ? 14 : 8 } }, before);
   m.addLayer({ id: 'route-line', type: 'line', source: 'route',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': PINK, 'line-width': big ? 8 : 5 } }, before);
-  if (big) { try { m.setSky(VI_THEMES[S.theme].sky); } catch {} }
+    paint: { 'line-color': T().c.route, 'line-width': big ? 9 : 5 } }, before);
+  if (big) { try { m.setSky(T().c.sky); } catch {} }
 }
 map.on('styledata', () => ensureExtras(map, true));
 map.on('load', () => ensureExtras(map, true));
 mini.on('styledata', () => ensureExtras(mini, false));
 mini.on('load', () => ensureExtras(mini, false));
+map.on('styleimagemissing', e => viAddMissingImage(map, e.id, T()));
+mini.on('styleimagemissing', e => viAddMissingImage(mini, e.id, T()));
 map.on('error', e => { if (/Failed to fetch|NetworkError/.test(e?.error?.message || '')) toast('Map data not loading. Check your connection.'); });
 
-function setTheme(t) {
-  if (!VI_THEMES[t]) return;
-  S.theme = t; store.set(LS_THEME, t);
-  map.setStyle(makeViStyle(false, t)); mini.setStyle(makeViStyle(true, t));
-  document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.theme === t));
+function setTheme(id) {
+  const t = viTheme(id); S.theme = t.id;
+  document.body.dataset.ui = t.ui;
+  map.setStyle(makeViStyle(t, false)); mini.setStyle(makeViStyle(t, true));
+  playerEl.innerHTML = playerSvg(t.ui); $('radarPlayer').innerHTML = playerSvg(t.ui);
+  wpEl.innerHTML = wpSvg(t.c.route);
+  if (S.route) progress();
 }
-$('themeSeg').addEventListener('click', e => { const b = e.target.closest('[data-theme]'); if (b) setTheme(b.dataset.theme); });
-document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.theme === S.theme));
+
+// ---------- map select ----------
+let pkIdx = 0, pkPrevTheme = null;
+function openPicker() {
+  pkPrevTheme = S.theme; pkIdx = Math.max(0, VI_THEMES.findIndex(t => t.id === S.theme));
+  document.body.classList.add('picking'); $('picker').hidden = false; paintPicker(false);
+}
+function paintPicker(apply = true) {
+  const t = VI_THEMES[pkIdx];
+  $('pkName').textContent = t.name; $('pkName').className = 'f-' + t.ui;
+  $('pkDots').innerHTML = VI_THEMES.map((_, i) => `<i class="${i === pkIdx ? 'on' : ''}"></i>`).join('');
+  if (apply && t.id !== S.theme) setTheme(t.id);
+}
+function closePicker(keep) {
+  if (!keep && pkPrevTheme && pkPrevTheme !== S.theme) setTheme(pkPrevTheme);
+  store.set(LS_STYLE, S.theme);
+  document.body.classList.remove('picking'); $('picker').hidden = true;
+}
+$('pkPrev').onclick = () => { pkIdx = (pkIdx - 1 + VI_THEMES.length) % VI_THEMES.length; paintPicker(); };
+$('pkNext').onclick = () => { pkIdx = (pkIdx + 1) % VI_THEMES.length; paintPicker(); };
+$('pkGo').onclick = () => closePicker(true);
+$('pkBack').onclick = () => closePicker(false);
+$('styleBtn').onclick = openPicker;
+$('legendStyle').onclick = openPicker;
+let pkX = null;
+$('picker').addEventListener('touchstart', e => { pkX = e.touches[0].clientX; }, { passive: true });
+$('picker').addEventListener('touchend', e => {
+  if (pkX == null) return; const dx = e.changedTouches[0].clientX - pkX; pkX = null;
+  if (Math.abs(dx) > 60) (dx < 0 ? $('pkNext') : $('pkPrev')).click();
+});
 
 // ---------- markers ----------
 const playerEl = document.createElement('div');
-playerEl.className = 'player'; playerEl.innerHTML = PLAYER_SVG;
+playerEl.className = 'player'; playerEl.innerHTML = playerSvg(T().ui);
 const player = new maplibregl.Marker({ element: playerEl, rotationAlignment: 'map', pitchAlignment: 'map' });
-$('radarPlayer').innerHTML = PLAYER_SVG;
+$('radarPlayer').innerHTML = playerSvg(T().ui);
 
 const wpEl = document.createElement('div');
 wpEl.className = 'wpMark';
-wpEl.innerHTML = `<svg viewBox="0 0 28 38"><path d="M14 37s12-13 12-22a12 12 0 00-24 0c0 9 12 22 12 22z" fill="${PINK}" stroke="#fff" stroke-width="2"/><circle cx="14" cy="15" r="4.5" fill="#fff"/></svg>`;
-const wpMarker = new maplibregl.Marker({ element: wpEl, anchor: 'bottom' });
-const wpMini = new maplibregl.Marker({ element: (() => { const e = document.createElement('div'); e.style.cssText = `width:12px;height:12px;border-radius:50%;background:${PINK};border:2px solid #fff`; return e; })() });
+wpEl.innerHTML = wpSvg(T().c.route);
+const wpMarker = new maplibregl.Marker({ element: wpEl });
+const wpMini = new maplibregl.Marker({ element: (() => { const e = document.createElement('div'); e.style.cssText = 'width:13px;height:13px;border-radius:50%;background:#ff4f9a;border:2px solid #fff;box-shadow:0 0 0 1px #000'; return e; })() });
 
 let blipMarkers = [];
 function renderBlips() {
@@ -182,12 +221,19 @@ function glidePos(now) {
   return [glide.from[0] + (glide.to[0] - glide.from[0]) * k, glide.from[1] + (glide.to[1] - glide.from[1]) * k];
 }
 function onPos(p) {
-  const ll = [p.coords.longitude, p.coords.latitude];
+  let ll = [p.coords.longitude, p.coords.latitude];
+  const raw = ll;
   const now = performance.now();
   const first = !S.pos;
-  S.pos = ll; S.acc = p.coords.accuracy;
+  S.pos = raw; S.acc = p.coords.accuracy;
   S.speed = (p.coords.speed != null && !isNaN(p.coords.speed)) ? p.coords.speed : S.speed;
   if (p.coords.heading != null && !isNaN(p.coords.heading) && S.speed > 1.5) S.heading = p.coords.heading;
+  // snap the arrow onto the route line when we're clearly on it (like a real sat nav)
+  S.snap = S.route ? projectOnRoute(ll) : null;
+  if (S.snap && S.snap.d < clamp(S.acc || 15, 15, 35)) {
+    ll = S.snap.pt;
+    if (S.speed > 2) S.heading = S.snap.brg;
+  }
   // teleport if the jump is huge (first fix, or GPS reacquired far away)
   const cur = glidePos(now);
   if (first || !cur || haversine(cur, ll) > 300) { glide.from = null; glide.to = ll; S.disp = ll; }
@@ -197,6 +243,7 @@ function onPos(p) {
   $('speedVal').textContent = Math.round(S.speed * 2.23694);
   if (S.route) progress();
   else if (S.dest && !S.routing && !S.route) route();
+  speedLimit();
 }
 function onPosErr(err) {
   if (err.code === 1) toast('Location blocked. Allow it in your browser to use GPS.', 4500);
@@ -424,7 +471,7 @@ function clearRoute() {
 }
 
 function stepText(st) {
-  const m = st.maneuver, road = st.name || st.ref || '';
+  const m = st.maneuver, road = st.name || '';
   const mod = m.modifier || '';
   const dir = mod.includes('left') ? 'left' : mod.includes('right') ? 'right' : mod === 'uturn' ? 'uturn' : 'straight';
   let txt;
@@ -447,11 +494,8 @@ function stepText(st) {
 
 function progress() {
   const R = S.route; if (!R || !S.pos) return;
-  let best = Infinity, bestI = 0;
-  for (let i = 0; i < R.coords.length - 1; i++) {
-    const d = distToSeg(S.pos, R.coords[i], R.coords[i + 1]);
-    if (d < best) { best = d; bestI = i; }
-  }
+  const pr = S.snap || projectOnRoute(S.pos);
+  const best = pr.d, bestI = pr.i;
   // off route: two fixes in a row clearly away from the line -> reroute straight away
   const tol = clamp(S.acc || 20, 20, 45) + 10;
   S.offCount = best > tol ? S.offCount + 1 : 0;
@@ -467,9 +511,12 @@ function progress() {
   }
   const next = R.steps[Math.min(S.stepIdx + 1, R.steps.length - 1)];
   const { arrow, txt } = stepText(next);
+  const ref = (next.ref || '').split(';')[0].replace(/\s+/g, '');
   $('navArrow').innerHTML = arrowSvg(arrow);
   $('navDist').textContent = fmtDist(haversine(S.pos, next.maneuver.location));
   $('navInstr').textContent = txt;
+  $('navRef').textContent = ref;
+  $('nav').className = T().ui !== 'uk' ? '' : /^M\d/i.test(ref) ? 'sign-m' : /^A\d/i.test(ref) ? 'sign-p' : 'sign-l';
   const eta = R.dur * (remain / Math.max(R.dist, 1));
   const at = new Date(Date.now() + eta * 1000);
   $('radarDist').textContent = `${fmtDist(remain)}  ·  ${fmtTime(eta)}  ·  ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
@@ -481,6 +528,59 @@ function nearestIdx(coords, ll) {
   let best = Infinity, bi = 0;
   for (let i = 0; i < coords.length; i++) { const d = Math.abs(coords[i][0] - ll[0]) + Math.abs(coords[i][1] - ll[1]); if (d < best) { best = d; bi = i; } }
   idxCache.set(ll, bi); return bi;
+}
+
+function projectOnRoute(p) {
+  const C = S.route.coords, k = Math.cos(toRad(p[1])) * 111320, kl = 110540;
+  let best = { d: Infinity, i: 0, pt: p, brg: 0 };
+  for (let i = 0; i < C.length - 1; i++) {
+    const a = C[i], b = C[i + 1];
+    const ax = (a[0] - p[0]) * k, ay = (a[1] - p[1]) * kl, dx = (b[0] - a[0]) * k, dy = (b[1] - a[1]) * kl;
+    const L = dx * dx + dy * dy; const t = L ? clamp(-(ax * dx + ay * dy) / L, 0, 1) : 0;
+    const d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (d < best.d) best = { d, i, pt: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], brg: (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360 };
+  }
+  return best;
+}
+
+// ---------- speed limit (OpenStreetMap maxspeed via Overpass) ----------
+let limitBusy = false, limitAbort;
+function parseLimit(v, hw) {
+  if (!v) return hw === 'motorway' ? { n: 70 } : null;
+  v = String(v).toLowerCase();
+  if (/nsl|national/.test(v)) return { nsl: true };
+  if (/gb:motorway/.test(v)) return { n: 70 };
+  const m = v.match(/(\d+)/); if (!m) return null;
+  return { n: +m[1] };
+}
+async function speedLimit() {
+  const p = S.pos; if (!p || limitBusy) return;
+  if (S.limitAt && Date.now() - S.limitAt.t < 12000 && haversine(S.limitAt.p, p) < 120) return;
+  limitBusy = true; S.limitAt = { t: Date.now(), p };
+  try {
+    limitAbort?.abort(); limitAbort = new AbortController();
+    const q = `[out:json][timeout:8];way(around:25,${p[1]},${p[0]})[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"];out tags geom;`;
+    const r = await fetch(OVERPASS + '?data=' + encodeURIComponent(q), { signal: limitAbort.signal });
+    const j = await r.json();
+    let best = null;
+    for (const w of j.elements || []) {
+      if (!w.geometry) continue;
+      let d = Infinity, brg = 0;
+      for (let i = 0; i < w.geometry.length - 1; i++) {
+        const a = [w.geometry[i].lon, w.geometry[i].lat], b = [w.geometry[i + 1].lon, w.geometry[i + 1].lat];
+        const dd = distToSeg(p, a, b);
+        if (dd < d) { d = dd; brg = (Math.atan2((b[0] - a[0]) * Math.cos(toRad(a[1])), b[1] - a[1]) * 180 / Math.PI + 360) % 360; }
+      }
+      // prefer roads that line up with the way we're heading
+      if (S.speed > 3) { const off = Math.abs(angDiff(brg, S.heading)); d += Math.min(off, 180 - off) * 0.3; }
+      if (!best || d < best.d) best = { d, tags: w.tags };
+    }
+    const lim = best && parseLimit(best.tags.maxspeed, best.tags.highway);
+    const el = $('limit');
+    if (!lim) el.hidden = true;
+    else { el.hidden = false; el.className = lim.nsl ? 'nsl' : ''; el.textContent = lim.nsl ? '' : lim.n; el.title = lim.nsl ? 'National speed limit' : lim.n + ' mph limit'; }
+  } catch {}
+  finally { limitBusy = false; }
 }
 
 function renderWp() {
@@ -519,11 +619,12 @@ $('modeBtn').addEventListener('click', () => setMode(S.mode === 'pause' ? 'drive
 document.addEventListener('keydown', e => {
   if (e.target.matches('input')) return;
   const k = e.key.toLowerCase();
+  if (!$('picker').hidden) { if (k === 'enter') $('pkGo').click(); else if (k === 'escape') $('pkBack').click(); else if (k === 'arrowleft') $('pkPrev').click(); else if (k === 'arrowright') $('pkNext').click(); return; }
   if (k === 'escape' && (!$('dlgBack').hidden || !$('ctx').hidden)) { hideCtx(); closeDialog(); }
   else if (k === 'm' || k === 'escape') setMode(S.mode === 'pause' ? 'drive' : 'pause');
   else if (k === 'c') $('recenter').click();
   else if (k === 'x') clearRoute();
-  else if (k === 't') setTheme(S.theme === 'night' ? 'day' : 'night');
+  else if (k === 's') openPicker();
   else if (k === '/') { e.preventDefault(); $('search').focus(); }
 });
 
@@ -583,6 +684,7 @@ $('dlg').addEventListener('submit', e => {
 
 // ---------- go ----------
 renderBlips(); renderWp(); areaLookup();
+if (firstRun) openPicker();
 if (location.protocol === 'file:') toast('Open with start.bat for GPS to work', 5000);
 else if (!isSecureContext) toast('Live location needs HTTPS. See README.', 5000);
 window.__vimap = { S, map, mini, onPos };   // handy for debugging in the console

@@ -34,3 +34,13 @@ Live location on a phone needs an https link:
 - Routes: FOSSGIS OSRM servers (routing.openstreetmap.de)
 
 These are free community servers, so please keep the app for personal use and don't spam requests.
+
+## Map styles
+Pick one from **Map Select** (the layers button, or `S`):
+- **UK Roads**: OS road-atlas colours (blue motorways, green primary routes, red A roads, orange B roads), UK route-number shields, road-sign style directions in the Transport typeface, and live speed limit signs from OpenStreetMap.
+- **VI Night / VI Day**: GTA VI inspired, with Bebas Neue labels.
+
+## Credits
+- Transport Heavy font: [AG Transport Heavy](https://github.com/smugpie/uk-ire-road-sign-fonts), derived from the UK Traffic Signs working drawings, Crown Copyright, Open Government Licence.
+- Bebas Neue and Noto Sans: SIL Open Font License.
+- Speed limits: OpenStreetMap contributors, via the Overpass API.
