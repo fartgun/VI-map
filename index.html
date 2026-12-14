@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=11" rel="stylesheet">
+<link href="style.css?v=12" rel="stylesheet">
 </head>
 <body class="drive" data-ui="uk">
 <div id="map"></div>
@@ -81,8 +81,21 @@
   </div>
 </div>
 
+<aside id="dirPanel" hidden>
+  <div class="dh"><h2>Directions</h2><button id="dirClose" class="x" aria-label="Close directions">&#10005;</button></div>
+  <div class="dft">
+    <div class="row"><i class="dot a"></i><span id="dirFrom"></span></div>
+    <div class="row"><i class="dot b"></i><span id="dirTo"></span></div>
+    <div class="dbtns"><button id="dirSwap">&#8645; Swap</button><button id="dirMine">From my location</button><button id="dirModeBtn"><span id="dirMode">Driving</span></button></div>
+  </div>
+  <div id="dirSum"></div>
+  <ol id="dirSteps"></ol>
+  <p class="hint">Route preview only. Turn-by-turn navigation is on the phone app.</p>
+</aside>
+
 <div id="ctx" hidden>
-  <button data-a="wp">Set waypoint</button>
+  <button data-a="from" class="pc-only">Directions from here</button>
+  <button data-a="wp"><span class="phone-only">Set waypoint</span><span class="pc-only">Directions to here</span></button>
   <button data-a="blip">Add blip here</button>
   <button data-a="cancel">Cancel</button>
 </div>
@@ -104,7 +117,7 @@
 <div id="toast"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="mapstyle.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="mapstyle.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

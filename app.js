@@ -11,6 +11,9 @@ const DEFAULT_CENTER = [-0.1276, 51.5072];
 const LS_KEY = 'vimap.blips.v1';
 const LS_VIEW = 'vimap.view.v1';
 const LS_STYLE = 'vimap.style.v2';
+// PC = explorer (browse, search, blips, route previews). Phone = full sat nav.
+const PC = matchMedia('(hover: hover) and (pointer: fine)').matches && innerWidth > 700;
+document.body.classList.add(PC ? 'pc' : 'phone');
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 let opIdx = 0;
 
@@ -98,7 +101,7 @@ const S = {
   theme: store.get(LS_STYLE, null), snap: null, limitAt: null,
   dest: null, route: null, stepIdx: 0, lastReroute: 0, routing: false, offCount: 0,
   blips: store.get(LS_KEY, []),
-  camMode: 'north', ctxLngLat: null, ctxBlip: null, editing: null, camBusy: false, touching: false, zoomHold: 0, nextDist: null
+  camMode: 'north', from: null, ctxLngLat: null, ctxBlip: null, editing: null, camBusy: false, touching: false, zoomHold: 0, nextDist: null
 };
 
 // ---------- maps ----------
@@ -248,8 +251,13 @@ function onPos(p) {
   if (first || !cur || haversine(cur, ll) > 300) { glide.from = null; glide.to = ll; S.disp = ll; }
   else { glide.from = cur; glide.to = ll; glide.t0 = now; glide.dur = clamp(now - glide.lastFix, 250, 2000); }
   glide.lastFix = now;
-  if (first) { S.dispHead = S.heading; player.setLngLat(ll).addTo(map); toast('Location locked'); followCamera(true); }
+  if (first) {
+    S.dispHead = S.heading; player.setLngLat(ll).addTo(map);
+    if (PC) { setFollow(false); if (!S.dest) map.jumpTo({ center: ll, zoom: Math.max(map.getZoom(), 14) }); }
+    else { toast('Location locked'); followCamera(true); }
+  }
   $('speedVal').textContent = Math.round(S.speed * 2.23694);
+  if (PC) { if (S.dest && !S.from && !S.routing && !S.route) route(); return; }
   if (S.route) progress();
   else if (S.dest && !S.routing && !S.route) route();
   speedLimit();
@@ -313,6 +321,7 @@ function autoZoom() {
 function isHeading() { return S.mode === 'drive' && S.camMode === 'heading'; }
 // Google Maps style: open flat and north-up; the compass-mode button switches to the tilted, facing-forward view
 function setCamMode(m) {
+  if (PC) m = 'north';
   S.camMode = m;
   $('viewBtn').classList.toggle('on', m === 'heading');
   refreshPlayer();
@@ -476,6 +485,13 @@ async function setDest(ll, name) {
   S.route = null; drawRoute();
   wpMarker.setLngLat(ll).addTo(map); wpMini.setLngLat(ll).addTo(mini);
   renderWp();
+  if (PC) {
+    openDirections();
+    if (!S.from && !S.pos) { renderDirections(); map.flyTo({ center: ll, zoom: 15 }); return; }
+    await route();
+    if (S.route) fitRoute();
+    return;
+  }
   if (!S.pos) {
     toast('Waypoint set. Route starts once GPS locks on.');
     setFollow(false); map.flyTo({ center: ll, zoom: 15, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
@@ -491,21 +507,22 @@ async function setDest(ll, name) {
 }
 let routeAbort;
 async function route() {
-  if (!S.dest || !S.pos) return;
+  const origin = (PC && S.from) ? S.from.ll : S.pos;
+  if (!S.dest || !origin) return;
   routeAbort?.abort(); routeAbort = new AbortController();
   const tm = setTimeout(() => routeAbort.abort(), 9000);
   S.routing = true;
   try {
     // tell the router which way we're facing so it doesn't send us into a U-turn
-    const moving = S.profile === 'car' && S.speed > 2;
+    const moving = !PC && S.profile === 'car' && S.speed > 2;
     const brg = moving ? `&bearings=${Math.round(S.heading)},60;` : '';
-    const url = `${ROUTERS[S.profile]}${S.pos[0]},${S.pos[1]};${S.dest.ll[0]},${S.dest.ll[1]}?overview=full&geometries=geojson&steps=true${brg}`;
+    const url = `${ROUTERS[S.profile]}${origin[0]},${origin[1]};${S.dest.ll[0]},${S.dest.ll[1]}?overview=full&geometries=geojson&steps=true${brg}`;
     const r = await fetch(url, { signal: routeAbort.signal }); const j = await r.json();
     if (j.code !== 'Ok' || !j.routes?.length) { if (!S.route) toast('No route found to there.'); return; }
     const rt = j.routes[0];
     S.route = { coords: rt.geometry.coordinates, dist: rt.distance, dur: rt.duration, steps: rt.legs.flatMap(l => l.steps) };
     S.stepIdx = 0; S.offCount = 0; S.lastReroute = Date.now();
-    drawRoute(); progress();
+    drawRoute(); if (PC) renderDirections(); else progress();
   } catch (e) { if (e.name !== 'AbortError' || !S.route) toast('Routing server slow. Retrying...'); }
   finally { clearTimeout(tm); S.routing = false; }
 }
@@ -522,6 +539,48 @@ function drawRoute() {
   layoutButtons();
   renderWp();
 }
+function fitRoute() {
+  const bb = S.route.coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(S.route.coords[0], S.route.coords[0]));
+  map.fitBounds(bb, { padding: { top: 90, bottom: 60, left: (PC ? 420 : 60), right: 90 }, pitch: 0, bearing: 0, duration: 1000, maxZoom: 16 });
+}
+// ---------- PC directions panel ----------
+const fromEl = document.createElement('div'); fromEl.className = 'fromMark';
+fromEl.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="#fff" stroke="#111" stroke-width="4"/></svg>';
+const fromMarker = new maplibregl.Marker({ element: fromEl });
+function openDirections() { $('dirPanel').hidden = false; document.body.classList.add('dirs'); }
+function setFrom(ll, name) {
+  S.from = ll ? { ll, name: name || 'Dropped pin' } : null;
+  if (S.from) fromMarker.setLngLat(ll).addTo(map); else fromMarker.remove();
+  openDirections();
+  if (S.dest) route().then(() => { if (S.route) fitRoute(); }); else renderDirections();
+}
+function renderDirections() {
+  const fromName = S.from ? S.from.name : (S.pos ? 'Your location' : 'Right-click the map: "Directions from here"');
+  $('dirFrom').textContent = fromName;
+  $('dirTo').textContent = S.dest ? S.dest.name : 'Search, or right-click: "Directions to here"';
+  $('dirMode').textContent = S.profile === 'car' ? 'Driving' : 'Walking';
+  if (!S.route) { $('dirSum').textContent = ''; $('dirSteps').innerHTML = ''; return; }
+  $('dirSum').innerHTML = `<b>${esc(fmtTime(S.route.dur))}</b> ${esc(fmtDist(S.route.dist))}`;
+  $('dirSteps').innerHTML = S.route.steps.map((st, i) => {
+    const { arrow, txt } = stepText(st); const ref = (st.ref || '').split(';')[0];
+    return `<li data-i="${i}"><span class="ar">${arrowSvg(arrow)}</span><span class="tx">${ref ? `<i>${esc(ref)}</i> ` : ''}${esc(txt)}<small>${st.distance > 0 ? esc(fmtDist(st.distance)) : ''}</small></span></li>`;
+  }).join('');
+}
+$('dirSteps').addEventListener('click', e => {
+  const li = e.target.closest('li[data-i]'); if (!li || !S.route) return;
+  map.flyTo({ center: S.route.steps[+li.dataset.i].maneuver.location, zoom: 17.5 });
+});
+$('dirClose').onclick = () => { clearRoute(); setFrom(null); $('dirPanel').hidden = true; document.body.classList.remove('dirs'); };
+$('dirMine').onclick = () => setFrom(null);
+$('dirSwap').onclick = () => {
+  if (!S.dest) return;
+  const oldFrom = S.from || (S.pos ? { ll: S.pos, name: 'Your location' } : null);
+  const to = S.dest; if (!oldFrom) return;
+  S.from = { ll: to.ll, name: to.name }; fromMarker.setLngLat(to.ll).addTo(map);
+  setDest(oldFrom.ll, oldFrom.name);
+};
+$('dirModeBtn').onclick = () => $('profileBtn').click();
+
 function clearRoute() {
   if (S.camMode === 'heading') setCamMode('north');
   S.dest = null; S.route = null; wpMarker.remove(); wpMini.remove(); drawRoute();
@@ -657,7 +716,7 @@ function renderWp() {
   const info = S.route ? `${fmtDist(S.route.dist)} · ${fmtTime(S.route.dur)}` : (S.pos ? 'Routing...' : 'Waiting for GPS');
   box.innerHTML = `<div class="wp"><b>${esc(S.dest.name)}</b><small>${esc(info)}</small>
     <div class="r"><button class="btn" id="wpGo">GO</button><button class="btn ghost" id="wpClear">CLEAR</button></div></div>`;
-  $('wpGo').onclick = () => { setMode('drive'); setFollow(true); followCamera(false); };
+  $('wpGo').onclick = () => { setMode('drive'); if (PC) { openDirections(); if (S.route) fitRoute(); } else { setFollow(true); followCamera(false); } };
   $('wpClear').onclick = clearRoute;
 }
 
@@ -683,6 +742,7 @@ new ResizeObserver(layoutButtons).observe($('fabsTop'));
 addEventListener('resize', layoutButtons);
 map.on('rotate', syncCompass); map.on('pitch', syncCompass); map.on('load', syncCompass);
 $('recentrePill').addEventListener('click', () => { if (!S.pos) return; S.zoomHold = 0; setFollow(true); followCamera(false); });
+if (PC) $('recenter').addEventListener('click', e => { e.stopImmediatePropagation(); if (S.pos) map.flyTo({ center: S.disp || S.pos, zoom: Math.max(map.getZoom(), 15), bearing: 0, pitch: 0 }); else toast('Location not available'); }, true);
 $('endTrip').addEventListener('click', () => { clearRoute(); toast('Route ended'); });
 
 // ---------- install as an app ----------
@@ -702,7 +762,8 @@ $('profileBtn').addEventListener('click', () => {
   S.profile = S.profile === 'car' ? 'foot' : 'car';
   $('profileBtn').textContent = S.profile === 'car' ? 'CAR' : 'WALK';
   toast(S.profile === 'car' ? 'Driving directions' : 'Walking directions');
-  if (S.dest) route();
+  if (S.dest) route().then(() => { if (PC && S.route) fitRoute(); });
+  if (PC) renderDirections();
 });
 
 // ---------- pause map ----------
@@ -716,7 +777,7 @@ function setMode(m) {
     S.camBusy = true;
     map.easeTo({ pitch: 0, bearing: 0, zoom: Math.min(map.getZoom(), 14), padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 700 });
     map.once('moveend', () => { S.camBusy = false; });
-  } else if (S.pos) { setFollow(true); followCamera(false); }
+  } else if (S.pos && !PC) { setFollow(true); followCamera(false); }
   else map.easeTo({ pitch: S.camMode === 'heading' ? 55 : 0, duration: 700 });
 }
 $('modeBtn').addEventListener('click', () => setMode(S.mode === 'pause' ? 'drive' : 'pause'));
@@ -756,6 +817,7 @@ $('ctx').addEventListener('click', e => {
   const a = e.target.dataset.a; if (!a) return;
   hideCtx();
   if (a === 'wp') setDest(S.ctxLngLat, S.ctxBlip?.name);
+  if (a === 'from') setFrom(S.ctxLngLat, S.ctxBlip?.name);
   if (a === 'blip') openDialog(S.ctxBlip, S.ctxLngLat);
 });
 
