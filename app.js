@@ -821,7 +821,7 @@ async function setDest(ll, name, keepStops) {
     setFollow(false); map.flyTo({ center: ll, zoom: 15, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
     return;
   }
-  S.navActive = false; S.trail = []; document.body.classList.add('preview');
+  S.navActive = false; S.trail = []; document.body.classList.add('preview'); window.viNavChange?.();
   await route();
   if (S.route) {
     setFollow(false); clearPadding();
@@ -877,7 +877,7 @@ stopBar.addEventListener('click', e => {
 // phone: start turn-by-turn after the preview
 function startNav() {
   if (!S.route) return;
-  S.navActive = true; S.alts = null; S.trail = []; trimAt = null; drawRoute(); document.body.classList.remove('preview');
+  S.navActive = true; S.alts = null; S.trail = []; trimAt = null; drawRoute(); document.body.classList.remove('preview'); window.viNavChange?.();
   window.viFx?.('select'); S.zoomHold = 0; setCamMode('heading');
 }
 // times for every travel mode (shown on the mode buttons)
@@ -1100,7 +1100,7 @@ $('dirSwap').onclick = () => {
 
 
 function clearRoute() {
-  S.navActive = false; S.alts = null; document.body.classList.remove('preview');
+  S.navActive = false; S.alts = null; document.body.classList.remove('preview'); window.viNavChange?.();
   if (S.dest) window.viFx?.('clear');
   if (S.camMode === 'heading') setCamMode('north');
   S.dest = null; S.route = null; S.stops = []; S.trail = []; S.addingStop = false; document.body.classList.remove('addStop');
