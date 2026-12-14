@@ -207,7 +207,7 @@ $('blipList').addEventListener('click', e => {
   const go = e.target.closest('[data-go]'), ed = e.target.closest('[data-edit]'), li = e.target.closest('li[data-i]');
   if (go) { const b = S.blips[+go.dataset.go]; setDest(b.ll, b.name); return; }
   if (ed) { openDialog(S.blips[+ed.dataset.edit]); return; }
-  if (li) { const b = S.blips[+li.dataset.i]; setFollow(false); map.flyTo({ center: b.ll, zoom: 16 }); }
+  if (li) { const b = S.blips[+li.dataset.i]; setFollow(false); map.flyTo({ center: b.ll, zoom: 16, padding: { top: 0, bottom: 0, left: 0, right: 0 } }); }
 });
 function saveBlips() { store.set(LS_KEY, S.blips); renderBlips(); }
 
@@ -335,7 +335,19 @@ function syncMini() {
   $('radarPlayer').style.visibility = S.disp ? 'visible' : 'hidden';
 }
 
-function setFollow(on) { S.follow = on; $('recenter').classList.toggle('on', on); $('recentrePill').hidden = on || !S.pos; if (!on) map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); }
+// Google Maps style gestures: while following you, pinch/scroll zooms around your arrow and
+// two-finger twist won't spin the map; once you pan away, the map behaves like a normal map.
+function setFollow(on) {
+  S.follow = on; $('recenter').classList.toggle('on', on); $('recentrePill').hidden = on || !S.pos;
+  if (on) {
+    map.touchZoomRotate.enable({ around: 'center' }); map.touchZoomRotate.disableRotation();
+    map.scrollZoom.enable({ around: 'center' });
+  } else {
+    map.touchZoomRotate.enable(); map.touchZoomRotate.enableRotation();
+    map.scrollZoom.enable();
+  }
+}
+function clearPadding() { map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); }
 // user gestures: panning stops following; pinch/scroll zoom keeps following at your zoom for 20s
 map.on('dragstart', () => setFollow(false));
 map.on('rotatestart', e => { if (e.originalEvent) setFollow(false); });
@@ -449,12 +461,12 @@ async function setDest(ll, name) {
   renderWp();
   if (!S.pos) {
     toast('Waypoint set. Route starts once GPS locks on.');
-    setFollow(false); map.flyTo({ center: ll, zoom: 15 });
+    setFollow(false); map.flyTo({ center: ll, zoom: 15, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
     return;
   }
   await route();
   if (S.route) {
-    setFollow(false);
+    setFollow(false); clearPadding();
     const bb = S.route.coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(S.route.coords[0], S.route.coords[0]));
     map.fitBounds(bb, { padding: { top: 140, bottom: 130, left: 60, right: 60 }, pitch: 0, bearing: 0, duration: 1200, maxZoom: 16 });
     setTimeout(() => { if (S.mode === 'drive' && S.route && !S.follow && !S.touching) { S.zoomHold = 0; setFollow(true); followCamera(false); } }, 2200);
