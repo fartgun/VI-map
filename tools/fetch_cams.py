@@ -2,7 +2,7 @@
 import json, re, sys, urllib.request, urllib.parse
 BB = '49.8,-10.7,60.9,1.9'
 Q = (f'[out:json][timeout:180];(node["highway"="speed_camera"]({BB});'
-     f'rel["type"="enforcement"]["enforcement"~"^(maxspeed|average_speed)$"]({BB}))->.a;'
+     f'rel["type"="enforcement"]["enforcement"~"^(maxspeed|average_speed)$"]({BB});)->.a;'
      '(node.a;node(r.a:"device");node(r.a:"from");node(r.a:"to"););out;rel.a;out tags;')
 SERVERS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
            'https://overpass.private.coffee/api/interpreter']
