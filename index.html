@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=21" rel="stylesheet">
+<link href="style.css?v=22" rel="stylesheet">
 </head>
 <body class="drive" data-ui="uk">
 <div id="map"></div>
@@ -62,6 +62,7 @@
   <h2>Map</h2>
   <div id="wpBox"></div>
   <button class="btn wide" id="legendStyle">Change map style</button>
+  <div class="seg" id="legendMode" hidden></div>
   <h3>Your blips</h3>
   <ul id="blipList"></ul>
   <p class="hint">Right click or long press the map to set a waypoint or drop a blip.</p>
@@ -74,9 +75,10 @@
   <div class="pk-bottom">
     <div class="pk-row">
       <button id="pkPrev" class="pk-round" aria-label="Previous style">&#8592;</button>
-      <div id="pkName"></div>
+      <div class="pk-mid"><small id="pkCat"></small><div id="pkName"></div></div>
       <button id="pkNext" class="pk-round" aria-label="Next style">&#8594;</button>
     </div>
+    <div class="seg pk-mode" id="pkMode" hidden></div>
     <div id="pkDots"></div>
     <button id="pkGo" class="pk-go">Continue &#8594;</button>
   </div>
@@ -121,8 +123,8 @@
 <div id="toast"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="mapstyle.js?v=21"></script>
-<script src="app.js?v=21"></script>
-<script src="gta.js?v=21"></script>
+<script src="mapstyle.js?v=22"></script>
+<script src="app.js?v=22"></script>
+<script src="gta.js?v=22"></script>
 </body>
 </html>

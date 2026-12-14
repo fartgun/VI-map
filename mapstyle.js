@@ -8,7 +8,39 @@ const FONT_URL = new URL('fonts/', location.href).href + '{fontstack}/{range}.pb
 
 const THEMES = [
   {
-    id: 'uk', name: 'UK Roads', ui: 'uk', font: 'Transport Heavy', upper: false, day: true,
+    id: 'std-light', name: 'Standard', ui: 'std', mode: 'light', font: 'Inter Regular', fontBold: 'Inter SemiBold', upper: false, day: true,
+    c: {
+      land: '#f5f4f1', res: '#efede8', park: '#cdeac0', wood: '#bfe0ae', grass: '#dcefd2', sand: '#f6edcf',
+      water: '#a8d5f5', waterEdge: '#93c6ea', river: '#a8d5f5', aero: '#e8e6e1', rail: '#b4b2ad', path: '#cfcac0',
+      minor: '#ffffff', minorCase: '#dcd8d0', tertiary: '#ffffff', tertiaryCase: '#d3cfc6',
+      secondary: '#ffffff', secondaryCase: '#cfc9bd', primary: '#fde293', primaryCase: '#e0b94a',
+      trunk: '#fcd27a', trunkCase: '#d6a43a', motorway: '#f9b968', motorwayCase: '#cc8a2e',
+      bld: ['#e9e6e0', '#e2ded6', '#d9d4ca', '#cfc9bd'], bldOpacity: 0.95,
+      label: '#3c4043', halo: '#ffffff', roadLabel: '#5f6368', waterLabel: '#3f7fb0', boundary: '#9e9aa4',
+      route: '#1a73e8', routeCase: '#ffffff',
+      sky: { 'sky-color': '#b5daf7', 'horizon-color': '#f1f4f6', 'fog-color': '#f1f2f2',
+        'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85, 'atmosphere-blend': 0.6 },
+      light: '#ffffff'
+    }
+  },
+  {
+    id: 'std-dark', name: 'Standard', ui: 'std', mode: 'dark', font: 'Inter Regular', fontBold: 'Inter SemiBold', upper: false, day: false,
+    c: {
+      land: '#1d1f22', res: '#212327', park: '#1f3326', wood: '#1c2f23', grass: '#202f25', sand: '#2d2b25',
+      water: '#0f2a40', waterEdge: '#173a57', river: '#0f2a40', aero: '#25272b', rail: '#45484d', path: '#3a3d42',
+      minor: '#383b40', minorCase: null, tertiary: '#41454b', tertiaryCase: null,
+      secondary: '#4a4e55', secondaryCase: null, primary: '#5d6168', primaryCase: null,
+      trunk: '#6b6f77', trunkCase: null, motorway: '#8a7445', motorwayCase: null,
+      bld: ['#2a2d31', '#303338', '#373a40', '#40444a'], bldOpacity: 0.95,
+      label: '#e3e5e8', halo: '#1d1f22', roadLabel: '#b6bac0', waterLabel: '#7fa7c7', boundary: '#6b6f77',
+      route: '#5b9cf6', routeCase: '#0b1f3a',
+      sky: { 'sky-color': '#0b0d10', 'horizon-color': '#2a2e34', 'fog-color': '#1d1f22',
+        'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.8, 'atmosphere-blend': 0.6 },
+      light: '#ffffff'
+    }
+  },
+  {
+    id: 'uk', name: 'UK Roads', ui: 'uk', mode: 'light', font: 'Transport Heavy', upper: false, day: true,
     c: {
       land: '#f4f2ec', res: '#ebe7de', park: '#cfe5bf', wood: '#b9d9a4', grass: '#dcebcc', sand: '#f3e6bd',
       water: '#9ccbe8', waterEdge: '#7fb6db', river: '#9ccbe8', aero: '#e4e0d6', rail: '#9b968c', path: '#bdb6a8',
@@ -27,7 +59,7 @@ const THEMES = [
     }
   },
   {
-    id: 'vi-night', name: 'VI Night', ui: 'gta', font: 'Bebas Neue', upper: true, day: false,
+    id: 'vi-night', name: 'VI Night', ui: 'gta', mode: 'dark', font: 'Bebas Neue', upper: true, day: false,
     c: {
       land: '#1f1c4e', res: '#211e52', park: '#13695a', wood: '#11604f', grass: '#13695a', sand: '#2f2b62',
       water: '#3c3b8c', waterEdge: '#4b4aa0', river: '#3c3b8c', aero: '#26235a', rail: '#55588a', path: '#6d7099',
@@ -46,7 +78,7 @@ const THEMES = [
     }
   },
   {
-    id: 'vi-day', name: 'VI Day', ui: 'gta', font: 'Bebas Neue', upper: true, day: true,
+    id: 'vi-day', name: 'VI Day', ui: 'gta', mode: 'light', font: 'Bebas Neue', upper: true, day: true,
     c: {
       land: '#bfdca5', res: '#cfe2b8', park: '#93c97a', wood: '#7fbd6a', grass: '#a6d38f', sand: '#ecdcaa',
       water: '#4fa9dc', waterEdge: '#3f97cc', river: '#4fa9dc', aero: '#d6dcc4', rail: '#8e9686', path: '#e9eedd',
@@ -67,7 +99,7 @@ const THEMES = [
 ];
 
 function makeStyle(theme, mini) {
-  const C = theme.c, F = [theme.font];
+  const C = theme.c, F = [theme.font], FB = [theme.fontBold || theme.font];
   const cls = (...v) => ['match', ['get', 'class'], v, true, false];
   const w = (a, b, c) => ['interpolate', ['exponential', 1.6], ['zoom'], 6, a, 12, b, 18, c];
   const name = ['coalesce', ['get', 'name:latin'], ['get', 'name']];
@@ -156,19 +188,19 @@ function makeStyle(theme, mini) {
         filter: ['all', ['>=', ['get', 'rank'], r0], ['<=', ['get', 'rank'], r1], ['has', 'name'],
           ['!', ['match', ['get', 'class'], POI_SKIP, true, false]]],
         layout: { 'icon-image': ['concat', 'poi-', ['get', 'class'], '-', ['coalesce', ['get', 'subclass'], '']],
-          'icon-size': theme.ui === 'uk' ? 0.9 : 0.85, 'icon-anchor': 'center', 'text-field': txt, 'text-font': F,
+          'icon-size': theme.ui !== 'gta' ? 0.9 : 0.85, 'icon-anchor': 'center', 'text-field': txt, 'text-font': F,
           'text-size': theme.upper ? 17 : 12, 'text-max-width': 8,
-          'text-variable-anchor': ['top', 'right', 'left', 'bottom'], 'text-radial-offset': theme.ui === 'uk' ? 1.05 : 1.15, 'text-justify': 'auto',
+          'text-variable-anchor': ['top', 'right', 'left', 'bottom'], 'text-radial-offset': theme.ui !== 'gta' ? 1.05 : 1.15, 'text-justify': 'auto',
           'text-optional': true, 'symbol-sort-key': ['get', 'rank'] },
         paint: halo
       })),
       { id: 'place-small', type: 'symbol', source: 'omt', 'source-layer': 'place',
         filter: cls('suburb', 'neighbourhood', 'quarter', 'village', 'hamlet'), minzoom: 10,
-        layout: { 'text-field': txt, 'text-font': F, 'text-size': theme.upper ? 22 : 14, 'text-letter-spacing': theme.upper ? 0.05 : 0 },
+        layout: { 'text-field': txt, 'text-font': FB, 'text-size': theme.upper ? 22 : 14, 'text-letter-spacing': theme.upper ? 0.05 : 0 },
         paint: halo },
       { id: 'place-big', type: 'symbol', source: 'omt', 'source-layer': 'place',
         filter: cls('city', 'town', 'country', 'state', 'continent'),
-        layout: { 'text-field': txt, 'text-font': F,
+        layout: { 'text-field': txt, 'text-font': FB,
           'text-size': ['interpolate', ['linear'], ['zoom'], 3, 14, 10, theme.upper ? 26 : 20], 'text-letter-spacing': theme.upper ? 0.05 : 0 },
         paint: halo }
     );
@@ -229,7 +261,15 @@ const GLYPH = {
   dot: 'M12 5.5a6.5 6.5 0 110 13 6.5 6.5 0 010-13z',
   home: 'M12 2.2l10.3 9-1.7 1.9-1.6-1.4V21.5h-5.6v-6.3h-2.8v6.3H5V11.7l-1.6 1.4-1.7-1.9z',
   work: 'M8.3 2.5h7.4v3.3H21.5v15.7h-19V5.8h5.8zm2.3 2.1v1.2h2.8V4.6zM2.5 11.3h19v2.2h-19z',
-  person: 'M12 2.2a4.8 4.8 0 110 9.6 4.8 4.8 0 010-9.6zM2.8 22c0-5 4.1-8.2 9.2-8.2s9.2 3.2 9.2 8.2z'
+  person: 'M12 2.2a4.8 4.8 0 110 9.6 4.8 4.8 0 010-9.6zM2.8 22c0-5 4.1-8.2 9.2-8.2s9.2 3.2 9.2 8.2z',
+  tree: 'M12 1.5l6.3 8.3h-2.6l4.3 5.7h-6.3V22.5h-3.4v-7H4l4.3-5.7H5.7z',
+  parking: 'M5 2.5h8.2a6.2 6.2 0 010 12.4H9.6v6.6H5zm4.6 4.3v3.8h3.6a1.9 1.9 0 000-3.8z',
+  umbrella: 'M12 1.8A10.2 10.2 0 0122.2 12h-9.1v7.4a2.6 2.6 0 01-5.2 0v-1.2h2.3v1.2a.4.4 0 00.7 0V12H1.8A10.2 10.2 0 0112 1.8z',
+  paw: 'M12 11c3.1 0 6.6 4 6.6 6.9 0 2.2-1.8 3.3-3.6 3.3-1.2 0-2-.7-3-.7s-1.8.7-3 .7c-1.8 0-3.6-1.1-3.6-3.3C5.4 15 8.9 11 12 11zM4.8 6.6a2.3 2.9 0 110 5.8 2.3 2.9 0 010-5.8zm14.4 0a2.3 2.9 0 110 5.8 2.3 2.9 0 010-5.8zM8.9 2a2.4 3 0 110 6 2.4 3 0 010-6zm6.2 0a2.4 3 0 110 6 2.4 3 0 010-6z',
+  controller: 'M7 5.8h10a5.2 5.2 0 015.2 5l.4 6.3a2.6 2.6 0 01-4.5 1.9L15.4 16H8.6L5.9 19a2.6 2.6 0 01-4.5-1.9l.4-6.3A5.2 5.2 0 017 5.8zm-.6 3.1v1.9H4.5v2.1h1.9v1.9h2.1v-1.9h1.9v-2.1H8.5V8.9zm9.3.2a1.4 1.4 0 100 2.8 1.4 1.4 0 000-2.8zm-2.7 2.7a1.4 1.4 0 100 2.8 1.4 1.4 0 000-2.8z',
+  note: 'M8.8 3.6L21.2 1.5v14.6a3.4 3.4 0 11-2.3-3.2V6.1l-7.8 1.4V18a3.4 3.4 0 11-2.3-3.2z',
+  camera: 'M8 3.5h8l1.6 2.6h3.6a1.3 1.3 0 011.3 1.3v11.8a1.3 1.3 0 01-1.3 1.3H2.8a1.3 1.3 0 01-1.3-1.3V7.4a1.3 1.3 0 011.3-1.3h3.6zm4 4.6a4.7 4.7 0 100 9.4 4.7 4.7 0 000-9.4z',
+  flag: 'M4.5 1.5h2.4v21H4.5zm3.6 1h12.6l-3.1 5.2 3.1 5.2H8.1z'
 };
 // which glyph for a place: subclass first (most shops are class "shop"), then class
 const BY_SUB = { clothes: 'tshirt', boutique: 'tshirt', fashion: 'tshirt', shoes: 'shoe', gift: 'gift', charity: 'heart', second_hand: 'heart',
@@ -291,7 +331,7 @@ function addPoi(map, id, theme) {
   const key = BY_SUB[sub] || BY_CLASS[cls] || 'dot';
   const [gtaBg, ukBg] = TINT[key] || TINT.dot;
   const R = 2, glyph = new Path2D(GLYPH[key]);
-  if (theme.ui === 'uk') {
+  if (theme.ui !== 'gta') {
     // Google-style: solid colour circle, white ring, bold white glyph, little shadow
     const S = 30 * R, [c, g] = canvas(S, S);
     g.beginPath(); g.arc(S / 2, S / 2 + R, 13 * R, 0, 7); g.fillStyle = 'rgba(0,0,0,.28)'; g.fill();
@@ -316,6 +356,13 @@ function addMissingImage(map, id, theme) {
 }
 
 window.VI_THEMES = THEMES;
+// Map Select families, in order. cat groups them (more countries / games can join later).
+// auto: 'system' follows the device dark mode, 'sun' uses sunset/sunrise at your location.
+window.VI_FAMILIES = [
+  { id: 'standard', name: 'Standard', cat: 'Standard', ui: 'std', variants: [['light', 'Light', 'std-light'], ['dark', 'Dark', 'std-dark']], auto: 'system' },
+  { id: 'uk', name: 'UK Roads', cat: 'Countries', ui: 'uk', theme: 'uk' },
+  { id: 'gta6', name: 'GTA VI', cat: 'Games', ui: 'gta', variants: [['day', 'Day', 'vi-day'], ['night', 'Night', 'vi-night']], auto: 'sun' }
+];
 window.VI_GLYPH = GLYPH;
 window.viTheme = id => THEMES.find(t => t.id === id) || THEMES[0];
 window.makeViStyle = makeStyle;

@@ -3,6 +3,10 @@
 /* theme tokens */
 body[data-ui=uk]{--font:'Transport',Inter,system-ui,sans-serif;--upper:none;--panel:#ffffff;--ink:#111;--dim:#555;--line:#111;
   --accent:#1f5da8;--accentInk:#fff;--radius:8px;--shadow:0 2px 8px rgba(0,0,0,.25);--bw:2px;--hl:rgba(31,93,168,.12)}
+body[data-ui=std]{--font:Inter,system-ui,sans-serif;--upper:none;--panel:#ffffff;--ink:#202124;--dim:#5f6368;--line:rgba(0,0,0,.08);
+  --accent:#1a73e8;--accentInk:#fff;--radius:12px;--shadow:0 1px 4px rgba(0,0,0,.25),0 2px 10px rgba(0,0,0,.08);--bw:0px;--hl:rgba(26,115,232,.1)}
+body[data-ui=std][data-mode=dark]{--panel:#2b2d31;--ink:#e8eaed;--dim:#a8adb3;--line:rgba(255,255,255,.1);--accent:#8ab4f8;--accentInk:#0b1f3a;
+  --shadow:0 2px 10px rgba(0,0,0,.5);--hl:rgba(138,180,248,.14)}
 body[data-ui=gta]{--font:'Bebas Neue',Inter,system-ui,sans-serif;--upper:uppercase;--panel:rgba(10,10,14,.86);--ink:#fff;--dim:#b8b8c8;--line:rgba(255,255,255,.14);
   --accent:#ff6fa8;--accentInk:#111;--radius:10px;--shadow:0 3px 14px rgba(0,0,0,.45);--bw:0px;--hl:rgba(255,111,168,.18)}
 *{box-sizing:border-box;min-width:0}
@@ -365,3 +369,36 @@ body.gtacur .maplibregl-canvas-container .blip,body.gtacur .wpMark,body.gtacur .
 body:has(#selCard:not([hidden])) #fabs,body:has(#selCard:not([hidden])) #hudRight{bottom:calc(150px + var(--safe-b))}
 body:has(#selCard:not([hidden])) #recentrePill{bottom:calc(150px + var(--safe-b))}
 #soundBtn[hidden]{display:none}
+
+/* ---------- Standard style UI ---------- */
+body[data-ui=std] .pill{font:600 15px Inter,sans-serif;letter-spacing:.02em}
+body[data-ui=std] #search{font:16px Inter,sans-serif}
+body[data-ui=std] #nav{background:#0b8043;color:#fff}
+body[data-ui=std] #navInstr{font:600 21px Inter,sans-serif}
+body[data-ui=std] #navDist{font:500 17px Inter,sans-serif}
+body[data-ui=std] #navRef{background:rgba(255,255,255,.2);color:#fff;font:600 15px Inter,sans-serif}
+body[data-ui=std] #area{background:var(--panel);color:var(--ink);border-radius:12px;padding:5px 12px;box-shadow:var(--shadow)}
+body[data-ui=std] #areaName{font:600 17px Inter,sans-serif}
+body[data-ui=std] #areaSub{font:13px Inter,sans-serif;color:var(--dim)}
+body[data-ui=std] #legend h2{font:700 28px Inter,sans-serif}
+body[data-ui=std] #legend h3,body[data-ui=std] .btn,body[data-ui=std] #ctx button,body[data-ui=std] #blipList li,body[data-ui=std] #toast,
+body[data-ui=std] #radarDist,body[data-ui=std] #speed b,body[data-ui=std] #tripEta,body[data-ui=std] #dlg h2,body[data-ui=std] #recentrePill,
+body[data-ui=std] #results li,body[data-ui=std] #dirPanel h2,body[data-ui=std] .dft .row,body[data-ui=std] #dirSteps .tx,body[data-ui=std] #endTrip{font-family:Inter,sans-serif;font-weight:600}
+body[data-ui=std] #tripEta{font-size:21px}
+body[data-ui=std] #pkName,#pkName.f-std{font-family:Inter,sans-serif}
+body[data-ui=std] .maplibregl-ctrl-attrib{background:rgba(255,255,255,.6)!important}
+body[data-ui=std][data-mode=dark] .maplibregl-ctrl-attrib{background:rgba(0,0,0,.45)!important;color:#bbb}
+body[data-ui=std][data-mode=dark] .maplibregl-ctrl-attrib a{color:#ccc!important}
+
+/* segmented buttons (Auto / Light / Dark) */
+.seg{display:flex;margin-top:12px;background:var(--hl);border-radius:10px;padding:3px;gap:2px}
+.seg[hidden]{display:none}
+.seg button{flex:1;height:38px;border:0;border-radius:8px;background:none;cursor:pointer;font:15px var(--font);color:var(--ink);letter-spacing:.02em}
+body[data-ui=gta] .seg button{font-size:19px}
+.seg button.on{background:var(--accent);color:var(--accentInk)}
+.pk-mid{flex:1;display:flex;flex-direction:column;align-items:center;min-width:0}
+#pkCat{color:rgba(255,255,255,.75);font:700 13px Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.pk-mode{width:100%;max-width:520px;background:rgba(255,255,255,.16);backdrop-filter:blur(6px);margin-top:0}
+.pk-mode button{color:#fff;font:600 16px Inter,sans-serif;height:44px}
+.pk-mode button.on{background:#fff;color:#111}
+#blipTypes{grid-template-columns:repeat(auto-fill,minmax(66px,1fr));max-height:46vh;overflow-y:auto}

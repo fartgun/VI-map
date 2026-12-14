@@ -11,6 +11,7 @@ const DEFAULT_CENTER = [-0.1276, 51.5072];
 const LS_KEY = 'vimap.blips.v1';
 const LS_VIEW = 'vimap.view.v1';
 const LS_STYLE = 'vimap.style.v2';
+const LS_FAMILY = 'vimap.family.v1', LS_MODES = 'vimap.modes.v1';
 // PC = explorer (browse, search, blips, route previews). Phone = full sat nav.
 const PC = matchMedia('(hover: hover) and (pointer: fine)').matches && innerWidth > 700;
 document.body.classList.add(PC ? 'pc' : 'phone');
@@ -59,19 +60,37 @@ function distToSeg(p, a, b) {
 
 // ---------- icons ----------
 // your blips: GTA blip badges in the VI styles, Google-style circles in UK Roads
+// GTA VI palette: light blue, pink, purple, yellow, mint, orange, teal
+const G = { blue: '#7cc8ff', pink: '#ff9ec7', purple: '#c3a6ff', yellow: '#ffd84d', mint: '#6fe3a0', orange: '#ffb25c', teal: '#5fe0d0', white: '#ffffff' };
 const BLIP_TYPES = {
-  home:   { label: 'Home',   glyph: 'home',   gta: '#4a8dff', uk: '#1a73e8' },
-  work:   { label: 'Work',   glyph: 'work',   gta: '#ffd23f', uk: '#8d6e63' },
-  food:   { label: 'Food',   glyph: 'food',   gta: '#9ec5ff', uk: '#e8710a' },
-  fuel:   { label: 'Fuel',   glyph: 'fuel',   gta: '#9ec5ff', uk: '#5f6368' },
-  friend: { label: 'Friend', glyph: 'person', gta: '#5fd68a', uk: '#12938d' },
-  shop:   { label: 'Shop',   glyph: 'bag',    gta: '#ffffff', uk: '#3949ab', oct: true },
-  star:   { label: 'Star',   glyph: 'star',   gta: '#ffd23f', uk: '#f2a600' },
-  car:    { label: 'Car',    glyph: 'car',    gta: '#ffffff', uk: '#5f6368' }
+  home:    { label: 'Home',     glyph: 'home',       gta: G.blue,   uk: '#1a73e8' },
+  work:    { label: 'Work',     glyph: 'work',       gta: G.yellow, uk: '#8d6e63' },
+  friend:  { label: 'Friend',   glyph: 'person',     gta: G.mint,   uk: '#12938d' },
+  partner: { label: 'Partner',  glyph: 'heart',      gta: G.pink,   uk: '#e52b6f' },
+  food:    { label: 'Food',     glyph: 'food',       gta: G.orange, uk: '#e8710a' },
+  coffee:  { label: 'Coffee',   glyph: 'coffee',     gta: G.purple, uk: '#a0522d' },
+  bar:     { label: 'Bar',      glyph: 'pint',       gta: G.yellow, uk: '#e8710a' },
+  shop:    { label: 'Shop',     glyph: 'bag',        gta: G.white,  uk: '#3949ab', oct: true },
+  fuel:    { label: 'Fuel',     glyph: 'fuel',       gta: G.blue,   uk: '#5f6368' },
+  car:     { label: 'Car',      glyph: 'car',        gta: G.white,  uk: '#5f6368' },
+  parking: { label: 'Parking',  glyph: 'parking',    gta: G.blue,   uk: '#1f5da8' },
+  gym:     { label: 'Gym',      glyph: 'dumbbell',   gta: G.blue,   uk: '#12938d' },
+  school:  { label: 'School',   glyph: 'school',     gta: G.yellow, uk: '#7b5ea7' },
+  health:  { label: 'Health',   glyph: 'cross',      gta: G.pink,   uk: '#d93025' },
+  bank:    { label: 'Bank',     glyph: 'bank',       gta: G.mint,   uk: '#188038', oct: true },
+  airport: { label: 'Airport',  glyph: 'plane',      gta: G.blue,   uk: '#1f78b4' },
+  park:    { label: 'Park',     glyph: 'tree',       gta: G.mint,   uk: '#2e7d32' },
+  beach:   { label: 'Beach',    glyph: 'umbrella',   gta: G.teal,   uk: '#00897b' },
+  pet:     { label: 'Pet',      glyph: 'paw',        gta: G.orange, uk: '#8d6e63' },
+  games:   { label: 'Games',    glyph: 'controller', gta: G.purple, uk: '#5e35b1' },
+  music:   { label: 'Music',    glyph: 'note',       gta: G.pink,   uk: '#c2185b' },
+  photo:   { label: 'Photo',    glyph: 'camera',     gta: G.white,  uk: '#455a64' },
+  flag:    { label: 'Flag',     glyph: 'flag',       gta: G.yellow, uk: '#d93025' },
+  star:    { label: 'Star',     glyph: 'star',       gta: G.yellow, uk: '#f2a600' }
 };
 const blipSvg = t => {
   const b = BLIP_TYPES[t] || BLIP_TYPES.star, d = (window.VI_GLYPH || {})[b.glyph] || '';
-  if (document.body.dataset.ui === 'uk') {
+  if (document.body.dataset.ui !== 'gta') {
     return `<svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="14" fill="rgba(0,0,0,.28)"/><circle cx="16" cy="16" r="14" fill="#fff"/>` +
       `<circle cx="16" cy="16" r="12" fill="${b.uk}"/><path d="${d}" fill="#fff" fill-rule="evenodd" transform="translate(6 6) scale(.833)"/></svg>`;
   }
@@ -93,11 +112,11 @@ const ARROWS = {
 const arrowSvg = k => `<svg viewBox="0 0 32 32">${ARROWS[k] || ARROWS.straight}</svg>`;
 let beamN = 0;
 const dotSvg = ui => {
-  const c = ui === 'uk' ? '#1f6fe0' : '#ff6fa8', id = 'bm' + (beamN++);
+  const c = ui === 'gta' ? '#7cc8ff' : '#1f6fe0', id = 'bm' + (beamN++);
   return `<svg viewBox="0 0 84 84"><defs><linearGradient id="${id}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${c}" stop-opacity=".75"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>` +
     `<path d="M42 42L26 2h32z" fill="url(#${id})"/><circle cx="42" cy="42" r="10" fill="${c}" stroke="#fff" stroke-width="3.5"/></svg>`;
 };
-const arrowPlayerSvg = ui => ui === 'uk'
+const arrowPlayerSvg = ui => ui !== 'gta'
   ? '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#1f5da8" stroke="#fff" stroke-width="3"/><path d="M20 8l8 20-8-4.5-8 4.5z" fill="#fff"/></svg>'
   : '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#141414" stroke="#fff" stroke-width="2.5"/><path d="M20 8l8 20-8-4.5-8 4.5z" fill="#fff"/></svg>';
 const playerSvg = ui => S.camMode === 'heading' ? arrowPlayerSvg(ui) : dotSvg(ui);
@@ -116,10 +135,45 @@ const S = {
 
 // ---------- maps ----------
 const saved = store.get(LS_VIEW, null);
-const firstRun = !S.theme;
-if (!viTheme(S.theme) || firstRun) S.theme = 'uk';
+// ---------- map style families + Auto / Light / Dark ----------
+// Migrate the old single-style setting to family + mode.
+let family = store.get(LS_FAMILY, null);
+const modes = store.get(LS_MODES, {});               // per family: 'auto' | variant key
+const oldStyle = store.get(LS_STYLE, null);
+if (!family && oldStyle) family = oldStyle === 'uk' ? 'uk' : /^vi-/.test(oldStyle) ? 'gta6' : null;
+const firstRun = !family;
+if (!VI_FAMILIES.some(f => f.id === family)) family = 'standard';
+const FAM = id => VI_FAMILIES.find(f => f.id === id) || VI_FAMILIES[0];
+
+// Is the sun down right now at this spot? (NOAA solar position, good to a minute or two)
+function sunIsDown(lng, lat, d = new Date()) {
+  const rad = Math.PI / 180, jd = d.getTime() / 86400000 + 2440587.5, n = jd - 2451545.0;
+  const L = (280.46 + 0.9856474 * n) % 360, g = ((357.528 + 0.9856003 * n) % 360) * rad;
+  const lam = (L + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * rad, eps = (23.439 - 0.0000004 * n) * rad;
+  const dec = Math.asin(Math.sin(eps) * Math.sin(lam)), ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam));
+  const gmst = (18.697374558 + 24.06570982441908 * n) % 24, ha = ((gmst * 15 + lng) * rad) - ra;
+  const alt = Math.asin(Math.sin(lat * rad) * Math.sin(dec) + Math.cos(lat * rad) * Math.cos(dec) * Math.cos(ha)) / rad;
+  return alt < -0.833;
+}
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+function resolveTheme(famId = family, modePref) {
+  const f = FAM(famId);
+  if (!f.variants) return f.theme;
+  const pref = modePref ?? modes[f.id] ?? 'auto';
+  let key = pref;
+  if (pref === 'auto') {
+    if (f.auto === 'system') key = darkMQ.matches ? f.variants[1][0] : f.variants[0][0];
+    else {
+      const c = (typeof S.pos !== 'undefined' && S.pos) || (store.get(LS_VIEW, null) || {}).c || [-3.4, 53.3];
+      key = sunIsDown(c[0], c[1]) ? f.variants[1][0] : f.variants[0][0];
+    }
+  }
+  return (f.variants.find(v => v[0] === key) || f.variants[0])[2];
+}
+S.theme = resolveTheme();
 const T = () => viTheme(S.theme);
 document.body.dataset.ui = T().ui;
+document.body.dataset.mode = T().mode || 'light';
 const map = new maplibregl.Map({
   container: 'map',
   style: makeViStyle(T(), false),
@@ -158,8 +212,9 @@ mini.on('styleimagemissing', e => viAddMissingImage(mini, e.id, T()));
 map.on('error', e => { if (/Failed to fetch|NetworkError/.test(e?.error?.message || '')) toast('Map data not loading. Check your connection.'); });
 
 function setTheme(id) {
-  const t = viTheme(id); S.theme = t.id;
-  document.body.dataset.ui = t.ui;
+  const t = viTheme(id); if (t.id === S.theme && map.isStyleLoaded()) { paintModeSegs(); return; }
+  S.theme = t.id;
+  document.body.dataset.ui = t.ui; document.body.dataset.mode = t.mode || 'light';
   // drop icons drawn for the previous style so they're redrawn in the new one
   for (const m of [map, mini]) for (const id of m.listImages()) if (/^(poi|shield)-/.test(id)) { try { m.removeImage(id); } catch {} }
   map.setStyle(makeViStyle(t, false), { diff: false }); mini.setStyle(makeViStyle(t, true), { diff: false });
@@ -167,27 +222,60 @@ function setTheme(id) {
   wpEl.innerHTML = wpSvg(t.c.route);
   renderBlips(); paintBlipChooser();
   if (S.route) progress();
+  paintModeSegs();
 }
+// re-check Auto every minute (sunset/sunrise) and when the device switches dark mode
+function applyAuto() { if (!document.body.classList.contains('picking')) setTheme(resolveTheme()); }
+setInterval(applyAuto, 60000);
+darkMQ.addEventListener?.('change', applyAuto);
+
+// Auto / Light / Dark buttons (Map Select + MAP panel)
+function modeSegHtml(f, cur) {
+  if (!f.variants) return '';
+  const opts = [['auto', f.auto === 'sun' ? 'Auto (sun)' : 'Auto'], ...f.variants.map(v => [v[0], v[1]])];
+  return opts.map(([k, l]) => `<button data-mode="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('');
+}
+function paintModeSegs() {
+  const f = FAM(family);
+  $('legendMode').innerHTML = modeSegHtml(f, modes[f.id] || 'auto');
+  $('legendMode').hidden = !f.variants;
+}
+$('legendMode').addEventListener('click', e => {
+  const b = e.target.closest('[data-mode]'); if (!b) return;
+  modes[family] = b.dataset.mode; store.set(LS_MODES, modes); window.viFx?.('select');
+  setTheme(resolveTheme()); paintModeSegs();
+});
 
 // ---------- map select ----------
-let pkIdx = 0, pkPrevTheme = null;
+let pkIdx = 0, pkPrev = null, pkModes = {};
 function openPicker() {
-  pkPrevTheme = S.theme; pkIdx = Math.max(0, VI_THEMES.findIndex(t => t.id === S.theme));
+  pkPrev = { family, theme: S.theme, modes: { ...modes } }; pkModes = { ...modes };
+  pkIdx = Math.max(0, VI_FAMILIES.findIndex(f => f.id === family));
   document.body.classList.add('picking'); $('picker').hidden = false; paintPicker(false);
 }
 function paintPicker(apply = true) {
-  const t = VI_THEMES[pkIdx];
-  $('pkName').textContent = t.name; $('pkName').className = 'f-' + t.ui;
-  $('pkDots').innerHTML = VI_THEMES.map((_, i) => `<i class="${i === pkIdx ? 'on' : ''}"></i>`).join('');
-  if (apply && t.id !== S.theme) { setTheme(t.id); window.viFx?.('select'); }
+  const f = VI_FAMILIES[pkIdx];
+  $('pkCat').textContent = f.cat;
+  $('pkName').textContent = f.name; $('pkName').className = 'f-' + f.ui;
+  $('pkMode').innerHTML = modeSegHtml(f, pkModes[f.id] || 'auto'); $('pkMode').hidden = !f.variants;
+  $('pkDots').innerHTML = VI_FAMILIES.map((_, i) => `<i class="${i === pkIdx ? 'on' : ''}"></i>`).join('');
+  const id = resolveTheme(f.id, pkModes[f.id] || 'auto');
+  if (apply && id !== S.theme) { setTheme(id); window.viFx?.('select'); }
 }
+$('pkMode').addEventListener('click', e => {
+  const b = e.target.closest('[data-mode]'); if (!b) return;
+  pkModes[VI_FAMILIES[pkIdx].id] = b.dataset.mode; paintPicker();
+});
 function closePicker(keep) {
-  if (!keep && pkPrevTheme && pkPrevTheme !== S.theme) setTheme(pkPrevTheme);
-  store.set(LS_STYLE, S.theme);
+  if (keep) {
+    family = VI_FAMILIES[pkIdx].id; Object.assign(modes, pkModes);
+    store.set(LS_FAMILY, family); store.set(LS_MODES, modes);
+  } else if (pkPrev) { family = pkPrev.family; if (pkPrev.theme !== S.theme) setTheme(pkPrev.theme); }
   document.body.classList.remove('picking'); $('picker').hidden = true;
+  setTheme(resolveTheme()); paintModeSegs();
 }
-$('pkPrev').onclick = () => { pkIdx = (pkIdx - 1 + VI_THEMES.length) % VI_THEMES.length; paintPicker(); };
-$('pkNext').onclick = () => { pkIdx = (pkIdx + 1) % VI_THEMES.length; paintPicker(); };
+$('pkPrev').onclick = () => { pkIdx = (pkIdx - 1 + VI_FAMILIES.length) % VI_FAMILIES.length; paintPicker(); };
+$('pkNext').onclick = () => { pkIdx = (pkIdx + 1) % VI_FAMILIES.length; paintPicker(); };
 $('pkGo').onclick = () => closePicker(true);
 $('pkBack').onclick = () => closePicker(false);
 $('styleBtn').onclick = openPicker;
@@ -915,7 +1003,7 @@ $('dlg').addEventListener('submit', e => {
 });
 
 // ---------- go ----------
-renderBlips(); renderWp(); areaLookup();
+renderBlips(); renderWp(); areaLookup(); paintModeSegs();
 if (firstRun) openPicker();
 if (location.protocol === 'file:') toast('Open with start.bat for GPS to work', 5000);
 else if (!isSecureContext) toast('Live location needs HTTPS. See README.', 5000);
