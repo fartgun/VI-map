@@ -166,16 +166,16 @@ sheet.id = 'placeSheet'; sheet.hidden = true;
 sheet.innerHTML = `<div class="grab"></div>
   <div class="ps-head"><div><h2 id="psName"></h2><small id="psType"></small></div><button class="ps-x" id="psClose" aria-label="Close">${svg(IC.x)}</button></div>
   <div class="ps-stats"><div class="ps-stat" id="psHours" hidden></div><div class="ps-stat" id="psDist" hidden></div></div>
-  <div id="psAddr" class="ps-line" hidden></div>
-  <a id="psWeb" class="ps-line ps-link" target="_blank" rel="noopener" hidden></a>
-  <div id="psPhoto" hidden></div>
+  <div id="psPhotos" class="ps-photos" hidden></div>
+  <div id="psWeek" class="ps-week" hidden><button id="psWeekBtn"><i></i><b></b><span></span><em>${svg('M7 10l5 5 5-5z')}</em></button><ol></ol></div>
+  <div id="psContact" class="ps-contact" hidden></div>
+  <div id="psTags" class="ps-tags" hidden></div>
   <div class="ps-acts">
     <button id="psGo" class="ps-main">${svg(IC.dir)}<span></span></button>
     <button id="psCall" class="ps-round" title="Call" hidden>${svg(IC.phone)}</button>
     <button id="psSave" class="ps-round" title="Save as a blip">${svg(IC.save)}</button>
     <button id="psShare" class="ps-round" title="Share">${svg(IC.share)}</button>
   </div>
-  <div id="psTags" class="ps-tags" hidden></div>
   <p id="psSrc" class="ps-src"></p>`;
 document.body.appendChild(sheet);
 let cur = null, detAbort = null, pin = null;
@@ -194,8 +194,8 @@ function open(p) {
   $('psGo').querySelector('span').textContent = PC ? 'Directions' : 'Get Directions';
   const d = distText(p.ll);
   $('psDist').hidden = !d; if (d) $('psDist').innerHTML = `<b>${esc(d)}</b><small>Distance</small>`;
-  $('psHours').hidden = true; $('psAddr').hidden = true; $('psPhoto').hidden = true; $('psCall').hidden = true; $('psWeb').hidden = true;
-  $('psSrc').textContent = ''; $('psTags').hidden = true;
+  ['psHours', 'psPhotos', 'psWeek', 'psContact', 'psTags', 'psCall'].forEach(id => $(id).hidden = true);
+  $('psWeek').classList.remove('open'); $('psSrc').textContent = '';
   const isBlip = !!p.blip;
   $('psSave').innerHTML = svg(isBlip ? IC.saved : IC.save); $('psSave').title = isBlip ? 'Edit blip' : 'Save as a blip';
   $('psSave').classList.toggle('on', isBlip);
@@ -209,37 +209,118 @@ function open(p) {
   detAbort?.abort(); detAbort = new AbortController();
   if (p.kind !== 'blip' && p.name && !/^(Waypoint|Dropped pin|Unmarked location)$/.test(p.name)) loadDetails(p, detAbort.signal);
 }
+// ---- details: one shape, whichever source it came from ----
+// { status: {open, text} | null, week: [[day, text]] | null, phone, website, address, photos: [{src, credit}], chips: [], type, source, editUrl }
+function fromOsm(p, t) {
+  const d = { photos: [], chips: [], source: 'OpenStreetMap' };
+  d.status = hoursStatus(t.opening_hours);
+  const w = parseHours(t.opening_hours);
+  if (w) d.week = DAY_LONG.map((n, i) => [n, w[i].length ? w[i].map(([a, b]) => hhmm(a) + '–' + hhmm(b)).join(', ') : 'Closed']);
+  else if (t.opening_hours) d.raw = t.opening_hours;
+  d.phone = (t.phone || t['contact:phone'] || '').split(';')[0].trim() || null;
+  const web = t.website || t['contact:website']; d.website = web && /^https?:\/\//.test(web) ? web : null;
+  d.address = addrOf(t) || null;
+  d.type = (t.shop || t.amenity || t.tourism || t.leisure || '').replace(/_/g, ' ');
+  if (t.cuisine) d.chips.push(t.cuisine.split(';').slice(0, 2).map(c => c.replace(/_/g, ' ')).join(', '));
+  if (t.takeaway === 'yes' || t.takeaway === 'only') d.chips.push(t.takeaway === 'only' ? 'Takeaway only' : 'Takeaway');
+  if (t.delivery === 'yes') d.chips.push('Delivery');
+  if (t.indoor_seating === 'yes') d.chips.push('Indoor seating');
+  if (t.outdoor_seating === 'yes') d.chips.push('Outdoor seating');
+  if (t.wheelchair === 'yes') d.chips.push('Wheelchair access');
+  if (t.drive_through === 'yes') d.chips.push('Drive-through');
+  if (t['fhrs:id']) d.hygiene = `https://ratings.food.gov.uk/business/${encodeURIComponent(t['fhrs:id'])}`;
+  d.editUrl = t._osm ? `https://www.openstreetmap.org/${t._osm}` : `https://www.openstreetmap.org/#map=19/${p.ll[1]}/${p.ll[0]}`;
+  d._tags = t;
+  return d;
+}
+const DAY_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+function render(p, d) {
+  if (d.type && !p.sub) $('psType').textContent = d.type;
+  if (d.status) { $('psHours').innerHTML = `<b class="${d.status.open ? 'open' : 'shut'}">${d.status.open ? 'Open' : 'Closed'}</b><small>${esc(d.status.text)}</small>`; $('psHours').hidden = false; }
+  else { $('psHours').innerHTML = `<b>Hours</b><small>${d.raw ? esc(d.raw.slice(0, 30)) : 'Not listed'}</small>`; $('psHours').hidden = false; }
+  // weekly hours row (expands)
+  if (d.week) {
+    const today = (new Date().getDay() + 6) % 7;
+    const btn = $('psWeekBtn');
+    btn.querySelector('i').innerHTML = svg(IC.clock);
+    btn.querySelector('b').textContent = d.status ? (d.status.open ? 'Open' : 'Closed') : 'Hours';
+    btn.querySelector('b').className = d.status ? (d.status.open ? 'open' : 'shut') : '';
+    btn.querySelector('span').textContent = d.week[today][1];
+    $('psWeek').querySelector('ol').innerHTML = d.week.map(([n, t], i) => `<li class="${i === today ? 'today' : ''}"><span>${n}</span><span>${esc(t)}</span></li>`).join('');
+    $('psWeek').hidden = false;
+  }
+  // contact block
+  const rows = [];
+  if (d.phone) rows.push(`<a href="tel:${esc(d.phone.replace(/\s/g, ''))}">${svg(IC.phone)}<span class="lnk">${esc(d.phone)}</span></a>`);
+  if (d.website) rows.push(`<a href="${esc(d.website)}" target="_blank" rel="noopener">${svg(IC.web)}<span class="lnk">${esc(d.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, ''))}</span></a>`);
+  if (d.address) rows.push(`<div>${svg(IC.pin)}<span>${esc(d.address)}</span></div>`);
+  if (rows.length) { $('psContact').innerHTML = rows.join(''); $('psContact').hidden = false; }
+  if (d.phone) { $('psCall').hidden = false; $('psCall').dataset.tel = d.phone; }
+  // photos strip
+  if (d.photos?.length) {
+    $('psPhotos').innerHTML = d.photos.map(ph => `<figure><img src="${esc(ph.src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()">${ph.credit ? `<figcaption>${ph.credit}</figcaption>` : ''}</figure>`).join('');
+    $('psPhotos').hidden = false;
+  }
+  let html = (d.chips || []).map(c => `<span>${esc(c)}</span>`).join('');
+  if (d.hygiene) html += `<a href="${d.hygiene}" target="_blank" rel="noopener">Food hygiene rating ↗</a>`;
+  if (html) { $('psTags').innerHTML = html; $('psTags').hidden = false; }
+  $('psSrc').innerHTML = d.source === 'Google'
+    ? `<span class="glogo">Google</span> Details and photos from Google Maps`
+    : `Details from OpenStreetMap · <a href="${d.editUrl}" target="_blank" rel="noopener">Missing info? Add it</a>`;
+}
+$('psWeekBtn').onclick = () => $('psWeek').classList.toggle('open');
 async function loadDetails(p, signal) {
   try {
+    // 1) Google, if a key is set up and today's allowance isn't used up
+    const g = await googleDetails(p, signal).catch(e => { if (e.name === 'AbortError') throw e; return null; });
+    if (cur !== p) return;
+    if (g) { render(p, g); return; }
+    // 2) OpenStreetMap
     const t = await placeTags(p, signal);
     if (cur !== p) return;
-    if (!t) { $('psSrc').innerHTML = `No extra details on OpenStreetMap yet · <a href="https://www.openstreetmap.org/#map=19/${p.ll[1]}/${p.ll[0]}" target="_blank" rel="noopener">Add them</a>`; return; }
-    const hs = hoursStatus(t.opening_hours);
-    if (hs) { $('psHours').innerHTML = `<b class="${hs.open ? 'open' : 'shut'}">${hs.open ? 'Open' : 'Closed'}</b><small>${esc(hs.text)}</small>`; $('psHours').hidden = false; }
-    else if (t.opening_hours) { $('psHours').innerHTML = `<b>Hours</b><small>${esc(t.opening_hours.slice(0, 40))}</small>`; $('psHours').hidden = false; }
-    const a = addrOf(t); if (a) { $('psAddr').innerHTML = svg(IC.pin) + esc(a); $('psAddr').hidden = false; }
-    const tel = t.phone || t['contact:phone']; if (tel) { $('psCall').hidden = false; $('psCall').dataset.tel = tel.split(';')[0].trim(); }
-    const web = t.website || t['contact:website']; if (web && /^https?:\/\//.test(web)) { $('psWeb').hidden = false; $('psWeb').href = web; $('psWeb').innerHTML = svg(IC.web) + esc(web.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').slice(0, 40)); }
-    if (!p.sub) $('psType').textContent = (t.shop || t.amenity || t.tourism || t.leisure || '').replace(/_/g, ' ');
-    const chips = [];
-    if (t.cuisine) chips.push(t.cuisine.split(';').slice(0, 2).map(c => c.replace(/_/g, ' ')).join(', '));
-    if (t.takeaway === 'yes' || t.takeaway === 'only') chips.push(t.takeaway === 'only' ? 'Takeaway only' : 'Takeaway');
-    if (t.delivery === 'yes') chips.push('Delivery');
-    if (t.indoor_seating === 'yes') chips.push('Indoor seating');
-    if (t.outdoor_seating === 'yes') chips.push('Outdoor seating');
-    if (t.wheelchair === 'yes') chips.push('Wheelchair access');
-    if (t.drive_through === 'yes') chips.push('Drive-through');
-    if (t.brand && t.brand !== p.name) chips.push(t.brand);
-    let html = chips.map(c => `<span>${esc(c)}</span>`).join('');
-    if (t['fhrs:id']) html += `<a href="https://ratings.food.gov.uk/business/${encodeURIComponent(t['fhrs:id'])}" target="_blank" rel="noopener">Food hygiene rating ↗</a>`;
-    if (html) { $('psTags').innerHTML = html; $('psTags').hidden = false; }
-    if (!t.opening_hours && !(t.phone || t['contact:phone'])) $('psHours').innerHTML = '<b>Hours</b><small>Not listed</small>', $('psHours').hidden = false;
-    const edit = t._osm ? `https://www.openstreetmap.org/${t._osm}` : `https://www.openstreetmap.org/#map=19/${p.ll[1]}/${p.ll[0]}`;
-    $('psSrc').innerHTML = `Details from OpenStreetMap · <a href="${edit}" target="_blank" rel="noopener">Missing info? Add it</a>`;
+    if (!t) { $('psHours').innerHTML = '<b>Hours</b><small>Not listed</small>'; $('psHours').hidden = false;
+      $('psSrc').innerHTML = `No extra details on OpenStreetMap yet · <a href="https://www.openstreetmap.org/#map=19/${p.ll[1]}/${p.ll[0]}" target="_blank" rel="noopener">Add them</a>`; return; }
+    const d = fromOsm(p, t); render(p, d);
     const ph = await photoFor(t, signal);
-    if (cur === p && ph) { $('psPhoto').innerHTML = `<img src="${esc(ph)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.hidden=true">`; $('psPhoto').hidden = false; }
+    if (cur === p && ph) { d.photos = [{ src: ph, credit: 'Wikimedia Commons' }]; render(p, d); }
   } catch (e) { if (e.name !== 'AbortError' && cur === p) $('psSrc').textContent = 'Couldn\'t load extra details right now'; }
 }
+
+// ---- Google Places (optional): needs your own API key, capped per day so it stays inside Google's free allowance ----
+const LS_G = 'vimap.google.v1';
+const gCfg = () => store.get(LS_G, { key: '', daily: 30 });
+function gUsage() { const u = store.get('vimap.google.use', {}); const day = new Date().toISOString().slice(0, 10); return u.day === day ? u : { day, n: 0 }; }
+const gCache = new Map();
+async function googleDetails(p, signal) {
+  const cfg = gCfg(); if (!cfg.key) return null;
+  const k = p.name + p.ll.map(v => v.toFixed(4)).join();
+  if (gCache.has(k)) return gCache.get(k);
+  const u = gUsage(); if (u.n >= (cfg.daily || 30)) return null;
+  u.n++; store.set('vimap.google.use', u);
+  const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
+    method: 'POST', signal,
+    headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': cfg.key,
+      'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.websiteUri,places.regularOpeningHours,places.currentOpeningHours,places.photos,places.location,places.primaryTypeDisplayName' },
+    body: JSON.stringify({ textQuery: p.name, maxResultCount: 1, locationBias: { circle: { center: { latitude: p.ll[1], longitude: p.ll[0] }, radius: 250 } } })
+  });
+  if (!r.ok) { if (r.status === 403 || r.status === 400) V.toast('Google key problem: check it in the menu'); return null; }
+  const pl = (await r.json()).places?.[0]; if (!pl) { gCache.set(k, null); return null; }
+  if (pl.location && V.haversine(p.ll, [pl.location.longitude, pl.location.latitude]) > 300) { gCache.set(k, null); return null; }
+  const d = { photos: [], chips: [], source: 'Google', phone: pl.nationalPhoneNumber || null, website: pl.websiteUri || null, address: pl.formattedAddress || null,
+    type: pl.primaryTypeDisplayName?.text || '' };
+  const cur0 = pl.currentOpeningHours;
+  const t2 = iso => { try { return new Date(iso).toTimeString().slice(0, 5); } catch { return ''; } };
+  if (cur0) d.status = cur0.openNow ? { open: true, text: cur0.nextCloseTime ? 'Closes ' + t2(cur0.nextCloseTime) : 'Open now' } : { open: false, text: cur0.nextOpenTime ? 'Opens ' + t2(cur0.nextOpenTime) : 'Closed' };
+  const wd = pl.regularOpeningHours?.weekdayDescriptions;
+  if (wd?.length === 7) d.week = wd.map(line => { const i = line.indexOf(':'); return [line.slice(0, i), line.slice(i + 1).trim().replace(/ /g, ' ')]; });
+  // one photo per card keeps photos inside the free allowance
+  const ph = pl.photos?.[0];
+  if (ph) d.photos = [{ src: `https://places.googleapis.com/v1/${ph.name}/media?maxWidthPx=800&key=${encodeURIComponent(cfg.key)}`,
+    credit: (ph.authorAttributions || []).map(a => `<a href="${esc(a.uri)}" target="_blank" rel="noopener">${esc(a.displayName)}</a>`).join(', ') }];
+  gCache.set(k, d);
+  return d;
+}
+window.viGoogle = { cfg: gCfg, set: c => store.set(LS_G, { ...gCfg(), ...c }), usage: gUsage };
 function close() {
   if (!cur && sheet.hidden) return;
   cur = null; detAbort?.abort();

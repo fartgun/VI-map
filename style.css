@@ -647,3 +647,33 @@ body[data-ui=gta] #camAlert b{font-size:22px;font-weight:400;color:#ff6b6b}
 body[data-ui=gta] #camAlert small{font-size:17px}
 body[data-ui=uk] #camAlert{background:#fff;color:#111;border:3px solid #111;border-radius:6px;font-family:'Transport',Inter,sans-serif}
 body[data-ui=uk] #camAlert i{background:#111;color:#fff;border-radius:4px}
+/* Google-ready place card: photo strip, weekly hours, contact block */
+.ps-photos{display:flex;gap:8px;overflow-x:auto;margin-top:12px;scrollbar-width:none}
+.ps-photos[hidden]{display:none}
+.ps-photos figure{margin:0;flex:none;width:78%;max-width:340px;position:relative}
+.ps-photos img{width:100%;height:190px;object-fit:cover;border-radius:16px;display:block}
+.ps-photos figcaption{position:absolute;left:8px;bottom:6px;font-size:11px;color:#fff;text-shadow:0 1px 3px #000}
+.ps-photos figcaption a{color:#fff}
+.ps-week{margin-top:12px;background:var(--hl);border-radius:16px;overflow:hidden}
+.ps-week[hidden]{display:none}
+#psWeekBtn{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;border:0;background:none;color:var(--ink);font:600 16px Inter,sans-serif;cursor:pointer}
+#psWeekBtn i svg{width:20px;height:20px;display:block}
+#psWeekBtn b.open{color:#1e9e4a}#psWeekBtn b.shut{color:#e53935}
+#psWeekBtn span{margin-left:auto;font-weight:500}
+#psWeekBtn em svg{width:22px;height:22px;display:block;transition:transform .15s}
+.ps-week.open #psWeekBtn em svg{transform:rotate(180deg)}
+.ps-week ol{list-style:none;margin:0;padding:0 14px 10px;display:none}
+.ps-week.open ol{display:block}
+.ps-week li{display:flex;justify-content:space-between;padding:5px 0;font-size:14px;color:var(--dim)}
+.ps-week li.today{color:var(--ink);font-weight:600}
+.ps-contact{margin-top:12px;background:var(--hl);border-radius:16px;overflow:hidden}
+.ps-contact[hidden]{display:none}
+.ps-contact>*{display:flex;align-items:center;gap:12px;padding:12px 14px;color:var(--ink);text-decoration:none;font-size:15px}
+.ps-contact>*+*{border-top:1px solid var(--line)}
+.ps-contact svg{width:20px;height:20px;flex:none}
+.ps-contact .lnk{color:var(--accent)}
+.glogo{font-weight:700;color:var(--ink)}
+/* phone: never let the page itself scroll or bounce */
+html,body{position:fixed;inset:0;width:100%;overflow:hidden;overscroll-behavior:none}
+#placeSheet,#detailsSheet,#homePanel,#results,#legend{touch-action:pan-y;overscroll-behavior:contain}
+#awake{display:none!important}
