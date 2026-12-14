@@ -363,6 +363,45 @@ async function checkTrail(browser, origin) {
   return problems;
 }
 
+// Bus stops stay hidden with Public transport off (browsing and navigating), and while navigating
+// the map only shows places a driver needs (fuel, car parks, big landmarks). Mocked only.
+async function checkQuietNav(browser, origin) {
+  const problems = [];
+  const line = LONG_ACRES.fast, start = line[0];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London',
+    geolocation: { latitude: start[1], longitude: start[0] }, permissions: ['geolocation'] });
+  await mockNetwork(ctx, origin, new Set());
+  const step = (type, loc, g) => ({ name: 'Long Acres Road', distance: 500, duration: 40, maneuver: { type, modifier: 'straight', location: loc }, geometry: { type: 'LineString', coordinates: g } });
+  const body = JSON.stringify({ code: 'Ok', routes: [{ duration: 200, distance: 2000, geometry: { type: 'LineString', coordinates: line },
+    legs: [{ duration: 200, distance: 2000, steps: [step('depart', line[0], line), step('arrive', line[line.length - 1], [line[line.length - 1], line[line.length - 1]])] }] }] });
+  await ctx.route(/routing\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body }));
+  const page = await ctx.newPage();
+  page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
+  await page.goto(origin + '/index.html', { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__vimap?.S.pos && !!window.__vimap.map.getLayer('x-parking'), null, { timeout: 20000 });
+  const state = () => page.evaluate(() => { const m = window.__vimap.map;
+    return { poi: ['poi-15', 'poi-16', 'poi-17'].map(id => JSON.stringify(m.getFilter(id))), transit: JSON.stringify(m.getFilter('x-transit')),
+      parking: m.getLayoutProperty('x-parking', 'visibility') }; });
+  const busHidden = f => /\["!",\["match",\["get","class"\],\["bus"/.test(f);
+  let s = await state();
+  if (!s.poi.every(busHidden)) problems.push('browsing: bus stops not filtered out of places with Public transport off');
+  if (s.poi.some(f => f.includes('"fuel"'))) problems.push('browsing: places already cut down to the driving list');
+  await page.evaluate(async end => { const v = window.__vimap; await v.setDest(end, 'Test end'); v.startNav(); }, line[line.length - 1]);
+  await page.waitForTimeout(300);
+  s = await state();
+  if (!s.poi.every(busHidden)) problems.push('navigating: bus stops showing with Public transport off');
+  if (!s.poi.every(f => f.includes('"fuel"'))) problems.push('navigating: every place still showing (should be fuel, car parks, landmarks)');
+  if (s.parking !== 'visible') problems.push('navigating: car parks not shown');
+  if (!/"bus"/.test(s.transit)) problems.push('navigating: bus stops not hidden from the Public transport layer');
+  await page.screenshot({ path: path.join(OUT, 'quiet-nav.png') });
+  await page.evaluate(() => window.__vimap.clearRoute());
+  s = await state();
+  if (s.poi.some(f => f.includes('"fuel"'))) problems.push('after ending the route: places still cut down');
+  if (s.parking === 'visible') problems.push('after ending the route: car parks still shown with Car parks off');
+  await ctx.close();
+  return problems;
+}
+
 // Navigating: a turn arrow is drawn on the road at the next manoeuvre, and bubbles name the
 // next roads, with a traffic light icon where OSM has signals at the junction. Mocked only.
 async function checkGuides(browser, origin) {
@@ -455,6 +494,9 @@ if (!LIVE) {
   let tr; try { tr = await checkTrail(browser, origin); } catch (e) { tr = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(tr.length ? `FAIL  route trail\n      ${tr.join('\n      ')}` : 'ok    route trail (line starts at the arrow, faded trail kept through reroutes)');
   failed += tr.length ? 1 : 0;
+  let qn; try { qn = await checkQuietNav(browser, origin); } catch (e) { qn = [`test crashed: ${e.message.split('\n')[0]}`]; }
+  console.log(qn.length ? `FAIL  quiet map\n      ${qn.join('\n      ')}` : 'ok    quiet map (no bus stops with transport off, driving shows fuel/car parks/landmarks)');
+  failed += qn.length ? 1 : 0;
   let gd; try { gd = await checkGuides(browser, origin); } catch (e) { gd = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(gd.length ? `FAIL  turn arrows + road bubbles\n      ${gd.join('\n      ')}` : 'ok    turn arrows + road bubbles (arrow on the road, next roads named, traffic lights shown)');
   failed += gd.length ? 1 : 0;
