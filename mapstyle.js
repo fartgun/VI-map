@@ -1,6 +1,9 @@
 // Map styles for VI Map, on OpenFreeMap vector tiles (OpenStreetMap / OpenMapTiles schema).
 // Labels use our own glyph files in /fonts (Transport Heavy for UK, Bebas Neue for VI).
 (function () {
+// street furniture and other clutter we never draw as places
+const POI_SKIP = ['bollard', 'gate', 'waste_basket', 'telephone', 'recycling', 'shelter', 'bench', 'drinking_water', 'lift_gate',
+  'toilets', 'information', 'parking', 'bicycle_parking', 'motorcycle_parking', 'post_box', 'vending', 'atm', 'charging_station', 'office'];
 const FONT_URL = new URL('fonts/', location.href).href + '{fontstack}/{range}.pbf';
 
 const THEMES = [
@@ -147,15 +150,18 @@ function makeStyle(theme, mini) {
         filter: cls('ocean', 'sea', 'bay', 'lake', 'strait'),
         layout: { 'text-field': theme.upper ? ['upcase', name] : name, 'text-font': F, 'text-size': 15, 'text-letter-spacing': 0.15 },
         paint: { 'text-color': C.waterLabel, 'text-halo-color': theme.upper ? C.halo : C.water, 'text-halo-width': 1.5 } },
-      { id: 'poi', type: 'symbol', source: 'omt', 'source-layer': 'poi', minzoom: 15,
-        filter: ['all', ['<=', ['get', 'rank'], 25], ['match', ['get', 'class'],
-          ['restaurant', 'fast_food', 'cafe', 'bar', 'beer', 'lodging', 'shop', 'clothing_store', 'grocery', 'fuel', 'school', 'college',
-           'place_of_worship', 'hospital', 'bank', 'railway', 'attraction', 'museum'], true, false]],
+      // places: busy streets show everything once you're zoomed in; importance decides who shows first
+      ...[[15, 0, 12], [16, 13, 40], [17, 41, 9999]].map(([mz, r0, r1]) => ({
+        id: 'poi-' + mz, type: 'symbol', source: 'omt', 'source-layer': 'poi', minzoom: mz,
+        filter: ['all', ['>=', ['get', 'rank'], r0], ['<=', ['get', 'rank'], r1], ['has', 'name'],
+          ['!', ['match', ['get', 'class'], POI_SKIP, true, false]]],
         layout: { 'icon-image': ['concat', 'poi-', ['get', 'class'], ['case', ['==', ['get', 'class'], 'railway'], ['concat', '-', ['coalesce', ['get', 'subclass'], '']], '']],
-          'icon-size': 1, 'icon-anchor': 'bottom', 'text-field': txt, 'text-font': F,
-          'text-size': theme.upper ? 19 : 13, 'text-anchor': 'top', 'text-offset': [0, 0.2], 'text-max-width': 9,
-          'text-optional': true },
-        paint: halo },
+          'icon-size': 0.85, 'icon-anchor': 'bottom', 'text-field': txt, 'text-font': F,
+          'text-size': theme.upper ? 17 : 12, 'text-max-width': 8,
+          'text-variable-anchor': ['top', 'right', 'left', 'bottom'], 'text-radial-offset': 0.4, 'text-justify': 'auto',
+          'text-optional': true, 'symbol-sort-key': ['get', 'rank'] },
+        paint: halo
+      })),
       { id: 'place-small', type: 'symbol', source: 'omt', 'source-layer': 'place',
         filter: cls('suburb', 'neighbourhood', 'quarter', 'village', 'hamlet'), minzoom: 10,
         layout: { 'text-field': txt, 'text-font': F, 'text-size': theme.upper ? 22 : 14, 'text-letter-spacing': theme.upper ? 0.05 : 0 },
@@ -190,11 +196,23 @@ const POI = {
   hospital: 'M5 3h4.5v6.8h5V3H19v18h-4.5v-7.2h-5V21H5z',
   bank: 'M14.5 3a5 5 0 00-5 5v3H7v2.5h2.5V18H6v3h13v-3h-6.5v-4.5H16V11h-3.5V8a2 2 0 013.5-1.3l2-2A5 5 0 0014.5 3z',
   rail: 'M2 7.5L12 3l10 4.5-1 1.6L12 5 3 9.1zM2 10.5h20v2.2H8.6l11 3.9-.8 2.1L5.9 14.1v-1.4H2zM22 18.2v2.3H2v-2.2h13.4L4.5 14.4l.8-2.1 13 4.6v1.3z',
+  bus: 'M5 3h14a2 2 0 012 2v12a2 2 0 01-2 2v2h-3v-2H8v2H5v-2a2 2 0 01-2-2V5a2 2 0 012-2zm0 3v5h14V6zm1.5 8a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm11 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3z',
+  post: 'M2 5h20v14H2zm2 2v.5l8 5.5 8-5.5V7l-8 5.5z',
+  police: 'M12 2l9 3v6c0 5.5-3.8 9.7-9 11-5.2-1.3-9-5.5-9-11V5z',
+  hall: 'M12 2l10 5v2H2V7zM4 10h3v8H4zm6.5 0h3v8h-3zM17 10h3v8h-3zM2 19h20v3H2z',
+  scissors: 'M6 2a3.5 3.5 0 012.9 5.4L12 10.5l6.5-6.5H22L8.9 16.6A3.5 3.5 0 116 15a3.4 3.4 0 011.1.2l2.1-2.1-2.1-2.1A3.5 3.5 0 116 2zm0 2a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm0 13a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm8.6-4.2L22 20h-3.5l-5.6-5.5z',
+  car: 'M5 11l1.6-4.8A2 2 0 018.5 5h7a2 2 0 011.9 1.2L19 11a2 2 0 012 2v5h-2v2h-3v-2H8v2H5v-2H3v-5a2 2 0 012-2zm2.2 0h9.6l-1.2-4H8.4zM6.5 13a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm11 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3z',
+  dot: 'M12 6a6 6 0 110 12 6 6 0 010-12z',
   star: 'M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 16.9 5.9 20.4l1.5-6.8L2.2 9l6.9-.7z'
 };
-const POI_MAP = { restaurant: 'food', fast_food: 'food', cafe: 'food', bar: 'drink', beer: 'drink', lodging: 'bed', shop: 'bag',
-  clothing_store: 'bag', grocery: 'cart', fuel: 'fuel', school: 'school', college: 'school', place_of_worship: 'church',
-  hospital: 'hospital', bank: 'bank', railway: 'rail', attraction: 'star', museum: 'star' };
+const POI_MAP = { restaurant: 'food', fast_food: 'food', cafe: 'food', bakery: 'food', ice_cream: 'food', bar: 'drink', beer: 'drink',
+  lodging: 'bed', campsite: 'bed', shop: 'bag', clothing_store: 'bag', shoe_shop: 'bag', jewelry: 'bag', gift: 'bag', books: 'bag',
+  furniture: 'bag', hardware: 'bag', florist: 'bag', butcher: 'cart', grocery: 'cart', alcohol_shop: 'cart', fuel: 'fuel',
+  school: 'school', college: 'school', kindergarten: 'school', library: 'school', place_of_worship: 'church',
+  hospital: 'hospital', doctors: 'hospital', dentist: 'hospital', pharmacy: 'hospital', veterinary: 'hospital',
+  bank: 'bank', railway: 'rail', bus: 'bus', attraction: 'star', museum: 'star', art_gallery: 'star', cinema: 'star', theatre: 'star',
+  hairdresser: 'scissors', post: 'post', police: 'police', fire_station: 'police', town_hall: 'hall', car: 'car', car_repair: 'car',
+  sports: 'star', stadium: 'star', swimming_pool: 'star', golf: 'star', playground: 'star', laundry: 'bag', mobile_phone: 'bag' };
 
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
@@ -218,7 +236,7 @@ function addPoi(map, id, theme) {
   if (cls === 'railway' && !/station|halt/.test(id)) { // non-station railway POIs: draw nothing
     const [c, g] = canvas(2, 2); map.addImage(id, g.getImageData(0, 0, 2, 2)); return true;
   }
-  const key = POI_MAP[cls]; if (!key) return false;
+  const key = POI_MAP[cls] || 'dot';
   const R = 2, W = 30 * R, H = 36 * R, [c, g] = canvas(W, H);
   const uk = theme.ui === 'uk';
   const bg = uk ? '#ffffff' : (key === 'bed' ? '#5fd3bd' : key === 'rail' ? '#e2363a' : '#ffe1e8');
