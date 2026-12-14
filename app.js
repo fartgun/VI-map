@@ -150,7 +150,9 @@ map.on('error', e => { if (/Failed to fetch|NetworkError/.test(e?.error?.message
 function setTheme(id) {
   const t = viTheme(id); S.theme = t.id;
   document.body.dataset.ui = t.ui;
-  map.setStyle(makeViStyle(t, false)); mini.setStyle(makeViStyle(t, true));
+  // drop icons drawn for the previous style so they're redrawn in the new one
+  for (const m of [map, mini]) for (const id of m.listImages()) if (/^(poi|shield)-/.test(id)) { try { m.removeImage(id); } catch {} }
+  map.setStyle(makeViStyle(t, false), { diff: false }); mini.setStyle(makeViStyle(t, true), { diff: false });
   refreshPlayer();
   wpEl.innerHTML = wpSvg(t.c.route);
   if (S.route) progress();
