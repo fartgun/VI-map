@@ -5,7 +5,7 @@ Navigation with map skins. Wrapt is a free sat nav web app that works anywhere i
 **Live:** https://fartgun.github.io/wrapt/
 
 ## Phone and PC do different jobs
-- **Phone is the sat nav.** Search for a place, see the route preview (with alternative routes and drive, cycle or walk times), then press **START** for turn-by-turn directions. The map follows you, reroutes if you go off route, shows the speed limit and warns you about speed cameras.
+- **Phone is the sat nav.** Search for a place, see the route preview (with alternative routes and drive, cycle or walk times), then press **START** for turn-by-turn directions, spoken aloud in a voice that suits the map style. The map follows you, reroutes if you go off route, shows the speed limit and warns you about speed cameras.
 - **PC is for exploring.** Search, browse places and preview routes with times, but you can't start navigation. The PC version never asks for your location when it loads.
 
 ## Map styles
@@ -26,7 +26,7 @@ The crosshair cursor and map sounds only appear in game styles. Places are tappa
 - **Speed cameras** for all of Great Britain and Ireland, including average speed zones, with an approach banner and beep.
 - **3D buildings** everywhere, from Overture Maps.
 - **Blips**: drop your own saved markers. They're stored in the browser on that device.
-- **Map Details** chooses what's drawn on the map. **Settings** covers behaviour: camera alerts, alert sound, speed limit sign, crosshair, sounds and an optional Google key.
+- **Map Details** chooses what's drawn on the map. **Settings** covers behaviour: camera alerts, alert sound, spoken directions and voice, speed limit sign, crosshair, sounds and an optional Google key.
 
 ## Controls
 | Action | PC | Phone |
