@@ -33,7 +33,7 @@ const LS_D = 'vimap.details.v1';
 const D = Object.assign({ crosshair: true, places: true, b3d: true, transit: false, bike: false, parking: false, saved: true, lights: false, limit: true, cams: true }, store.get(LS_D, {}));
 window.viDetails = D;
 // speed camera state (declared early: the map layer code below uses it on load)
-const LS_CAM = 'vimap.cams.v1', CELL = 0.2, CAM_DAYS = 14;
+const LS_CAM = 'vimap.cams.v2', CELL = 0.5, CAM_DAYS = 14;
 let camStore = store.get(LS_CAM, {});
 const camLoading = new Set();
 let camT;
@@ -94,14 +94,17 @@ function hoursStatus(oh) {
 window.viHours = hoursStatus;   // for tests
 
 // ============ extra details from OpenStreetMap (hours, phone, website, photo) ============
-let opIdx = 0;
+let opIdx = +(localStorage.getItem('vimap.opIdx') || 0) || 0;   // remember the server that worked last time
 async function overpass(q, signal) {
   const L = V.OVERPASS;
   for (let i = 0; i < L.length; i++) {
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 10000);
+    signal?.addEventListener('abort', () => ctl.abort());
     try {
-      const r = await fetch(L[opIdx] + '?data=' + encodeURIComponent(q), { signal });
-      if (r.ok) return await r.json();
-    } catch (e) { if (e.name === 'AbortError') throw e; }
+      const r = await fetch(L[opIdx % L.length] + '?data=' + encodeURIComponent(q), { signal: ctl.signal });
+      if (r.ok) { const j = await r.json(); clearTimeout(tm); try { localStorage.setItem('vimap.opIdx', opIdx); } catch {} return j; }
+    } catch (e) { if (signal?.aborted) { clearTimeout(tm); throw e; } }
+    clearTimeout(tm);
     opIdx = (opIdx + 1) % L.length;
   }
   return null;
@@ -454,12 +457,12 @@ function loadCams() {
     camT = null;
     if (!D.cams) return;
     const want = [];
-    const add = (lon, lat) => { const x = Math.floor(lon / CELL), y = Math.floor(lat / CELL); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) want.push([x + dx, y + dy]); };
+    const add = (lon, lat) => { const x = Math.floor(lon / CELL), y = Math.floor(lat / CELL); for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) if (!want.some(w => w[0] === x + dx && w[1] === y + dy)) want.push([x + dx, y + dy]); };   // nearest first
     if (S.pos) add(S.pos[0], S.pos[1]);
     if (map.getZoom() >= 10) add(map.getCenter().lng, map.getCenter().lat);
     const fresh = Date.now() - CAM_DAYS * 864e5;
     const todo = want.filter(([x, y]) => !(camStore[x + ',' + y]?.t > fresh));
-    (async () => { for (const [x, y] of todo.slice(0, 4)) await loadCell(x, y); })();
+    (async () => { for (const [x, y] of todo.slice(0, 9)) await loadCell(x, y); })();
   }, 600);
 }
 map.on('moveend', () => { if (D.cams) loadCams(); });
