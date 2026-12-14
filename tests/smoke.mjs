@@ -310,6 +310,50 @@ async function checkSpeedLimit(browser, origin) {
   return problems;
 }
 
+// Navigating: the bright route line starts at the arrow (the driven part is left to a faded
+// trail underneath), and after a reroute the trail of where you've been is still drawn. Mocked only.
+async function checkTrail(browser, origin) {
+  const problems = [];
+  const line = LONG_ACRES.fast, start = line[0];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London',
+    geolocation: { latitude: start[1], longitude: start[0] }, permissions: ['geolocation'] });
+  await mockNetwork(ctx, origin, new Set());
+  await ctx.addInitScript(() => { try { localStorage.setItem('vimap.family.v1', '"gta6"'); localStorage.setItem('vimap.modes.v1', '{"gta6":"day"}'); } catch {} });
+  let coords = line;
+  const resp = () => { const step = (type, loc, g) => ({ name: 'Long Acres Road', ref: 'A5151', distance: 500, duration: 40, maneuver: { type, modifier: 'straight', location: loc }, geometry: { type: 'LineString', coordinates: g } });
+    return { code: 'Ok', routes: [{ duration: 200, distance: 2000, geometry: { type: 'LineString', coordinates: coords },
+      legs: [{ duration: 200, distance: 2000, steps: [step('depart', coords[0], coords), step('arrive', coords[coords.length - 1], [coords[coords.length - 1], coords[coords.length - 1]])] }] }] }; };
+  await ctx.route(/routing\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(resp()) }));
+  const page = await ctx.newPage();
+  page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
+  await page.goto(origin + '/index.html', { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__vimap?.S.pos && !!window.__vimap.map.getSource('route-done'), null, { timeout: 20000 });
+  await page.evaluate(async end => { const v = window.__vimap; await v.setDest(end, 'Test end'); v.startNav(); }, line[line.length - 1]);
+  const fix = pt => page.evaluate(p => window.__vimap.onPos({ coords: { latitude: p[1], longitude: p[0], accuracy: 5, speed: 20, heading: 70 } }), pt);
+  for (const pt of line.slice(1, 7)) { await fix(pt); await page.waitForTimeout(400); }
+  await page.waitForTimeout(2500);
+  const state = () => page.evaluate(() => { const v = window.__vimap, src = id => v.map.getSource(id)?._data;
+    const r = src('route'), t = src('route-done');
+    return { first: r?.features?.[0]?.geometry.coordinates[0], n: r?.features?.[0]?.geometry.coordinates.length, trail: t?.features?.[0]?.geometry.coordinates.length || 0, disp: v.S.disp }; });
+  const near = (a, b) => a && b && Math.abs(a[0] - b[0]) < 0.0003 && Math.abs(a[1] - b[1]) < 0.0003;
+  let s = await state();
+  if (!near(s.first, s.disp)) problems.push(`route line doesn't start at the arrow (starts ${s.first}, arrow ${s.disp})`);
+  if (s.n >= line.length) problems.push(`driven part of the route is still drawn bright (${s.n} points of ${line.length})`);
+  if (s.trail < 3) problems.push(`no faded trail behind the arrow (${s.trail} points)`);
+  await page.screenshot({ path: path.join(OUT, 'trail-gta-day.png') });
+  // reroute onto a different road: the trail of where we've been must stay
+  coords = [line[6], [-3.4447, 53.2993], [-3.4449, 53.2960], [-3.4380, 53.2950]];
+  await page.evaluate(() => window.__vimap.route());
+  await page.waitForTimeout(800);
+  const s2 = await state();
+  const msg = await page.evaluate(() => document.getElementById('toast')?.textContent || '');
+  if (/slow/i.test(msg)) problems.push(`reroute showed "${msg}"`);
+  if (s2.trail < s.trail) problems.push(`trail lost after reroute (${s.trail} points before, ${s2.trail} after)`);
+  await page.screenshot({ path: path.join(OUT, 'trail-reroute.png') });
+  await ctx.close();
+  return problems;
+}
+
 // Every font folder needs all 256 glyph ranges, or MapLibre drops whole tiles.
 async function checkFonts() {
   const problems = [];
@@ -346,6 +390,9 @@ if (!LIVE) {
   let sp; try { sp = await checkSpeedLimit(browser, origin); } catch (e) { sp = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(sp.length ? `FAIL  speed limit\n      ${sp.join('\n      ')}` : 'ok    speed limit (tile cache, 20 to 60 mph near Rhuddlan, servers down)');
   failed += sp.length ? 1 : 0;
+  let tr; try { tr = await checkTrail(browser, origin); } catch (e) { tr = [`test crashed: ${e.message.split('\n')[0]}`]; }
+  console.log(tr.length ? `FAIL  route trail\n      ${tr.join('\n      ')}` : 'ok    route trail (line starts at the arrow, faded trail kept through reroutes)');
+  failed += tr.length ? 1 : 0;
 }
 for (const dev of DEVICES) for (const style of STYLES) {
   let r;

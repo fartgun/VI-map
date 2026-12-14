@@ -159,7 +159,7 @@ const legExpr = t => ['coalesce', ['get', 'c'], t.c.route];
 // ---------- state ----------
 const S = {
   pos: null, acc: null, heading: 0, speed: 0,
-  disp: null, dispHead: 0,          // smoothed values drawn on screen
+  disp: null, dispHead: 0, trail: [],         // smoothed values drawn on screen
   follow: true, mode: 'drive', profile: 'car',
   theme: store.get(LS_STYLE, null), snap: null,
   dest: null, stops: [], addingStop: false, route: null, stepIdx: 0, lastReroute: 0, routing: false, offCount: 0,
@@ -243,6 +243,14 @@ function ensureExtras(m, big) {
     m.on('mouseenter', 'route-alts', () => m.getCanvas().style.cursor = 'pointer');
     m.on('mouseleave', 'route-alts', () => m.getCanvas().style.cursor = '');
   }
+  // where you've already been on this trip: a faded trail under the route, kept through reroutes
+  m.addSource('route-done', { type: 'geojson', data: trailData() });
+  m.addLayer({ id: 'route-done-case', type: 'line', source: 'route-done',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': T().c.routeCase, 'line-width': big ? 12 : 7, 'line-opacity': 0.45 } }, before);
+  m.addLayer({ id: 'route-done', type: 'line', source: 'route-done',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': T().c.route, 'line-width': big ? 7 : 4, 'line-opacity': 0.35 } }, before);
   m.addLayer({ id: 'route-case', type: 'line', source: 'route',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': T().c.routeCase, 'line-width': big ? 14 : 8 } }, before);
@@ -478,7 +486,7 @@ document.addEventListener('click', () => {
 }, { once: true });
 
 // one animation loop drives the arrow, the camera and the radar
-let lastFrame = performance.now(), lastExtras = 0;
+let lastFrame = performance.now(), lastExtras = 0, lastAhead = 0;
 function frame(now) {
   const dt = Math.min(100, now - lastFrame); lastFrame = now;
   const gp = glidePos(now);
@@ -497,6 +505,7 @@ function frame(now) {
     }
   }
   syncMini();
+  if (now - lastAhead > 250) { lastAhead = now; trimRoute(); }
   if (now - lastExtras > 500) { lastExtras = now; ensureExtras(map, true); ensureExtras(mini, false); }
   requestAnimationFrame(frame);
 }
@@ -812,7 +821,7 @@ async function setDest(ll, name, keepStops) {
     setFollow(false); map.flyTo({ center: ll, zoom: 15, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
     return;
   }
-  S.navActive = false; document.body.classList.add('preview');
+  S.navActive = false; S.trail = []; document.body.classList.add('preview');
   await route();
   if (S.route) {
     setFollow(false); clearPadding();
@@ -868,7 +877,7 @@ stopBar.addEventListener('click', e => {
 // phone: start turn-by-turn after the preview
 function startNav() {
   if (!S.route) return;
-  S.navActive = true; S.alts = null; drawRoute(); document.body.classList.remove('preview');
+  S.navActive = true; S.alts = null; S.trail = []; trimAt = null; drawRoute(); document.body.classList.remove('preview');
   window.viFx?.('select'); S.zoomHold = 0; setCamMode('heading');
 }
 // times for every travel mode (shown on the mode buttons)
@@ -918,7 +927,7 @@ async function route() {
     const all = mainRoadsFirst(j.routes.slice(0, 3).map(mk));
     if (!S.navActive) { S.alts = all; S.altIdx = 0; } else S.alts = null;
     S.route = all[0];
-    S.stepIdx = 0; S.offCount = 0; S.lastReroute = Date.now();
+    S.stepIdx = 0; S.offCount = 0; S.lastReroute = Date.now(); S.snap = null;   // the old snap points into the previous route's coordinates
     drawRoute(); if (PC) renderDirections(); else progress();
     if (PC || !S.navActive) modeTimes();
   } catch (e) { if (e.name !== 'AbortError' || !S.route) toast('Routing server slow. Retrying...'); }
@@ -942,12 +951,38 @@ function mainRoadsFirst(rs) {
   rs.forEach(r => { r.main = rs.length > 1 && r.lanes === leastLanes && r.lanes < Math.max(...rs.map(x => x.lanes)) - 500; });
   return [best, ...rs.filter(r => r !== best)];
 }
+// While driving, the bright line only shows what's still ahead: it starts at the arrow,
+// and the part you've driven is left to the faded trail underneath.
+function ahead(C) {
+  if (!S.navActive || !S.disp || C.length < 2) return C;
+  const pr = projectOn(C, S.disp);
+  return [pr.pt, ...C.slice(pr.i + 1)];
+}
 function routeData() {
   if (!S.route) return { type: 'FeatureCollection', features: [] };
   const legs = S.route.legs?.length > 1 ? S.route.legs.filter(l => l.coords.length > 1) : null;
+  const first = legs ? legs[0] : null;
   return { type: 'FeatureCollection', features: legs
-    ? legs.map((l, i) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: l.coords }, properties: { leg: S.route.legs.indexOf(l), c: legColour(S.route.legs.indexOf(l), T(), S.route.legs.length) } })).reverse()   // first leg drawn on top
-    : [{ type: 'Feature', geometry: { type: 'LineString', coordinates: S.route.coords }, properties: { leg: 0 } }] };
+    ? legs.map((l, i) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: l === first ? ahead(l.coords) : l.coords }, properties: { leg: S.route.legs.indexOf(l), c: legColour(S.route.legs.indexOf(l), T(), S.route.legs.length) } })).reverse()   // first leg drawn on top
+    : [{ type: 'Feature', geometry: { type: 'LineString', coordinates: ahead(S.route.coords) }, properties: { leg: 0 } }] };
+}
+function trailData() {
+  const c = S.trail.length && S.disp ? [...S.trail, S.disp] : S.trail;
+  return { type: 'FeatureCollection', features: c.length > 1 ? [{ type: 'Feature', geometry: { type: 'LineString', coordinates: c }, properties: {} }] : [] };
+}
+// called a few times a second from the animation loop while navigating
+let trimAt = null;
+function trimRoute() {
+  if (!S.navActive || !S.route || !S.disp) return;
+  if (trimAt && haversine(trimAt, S.disp) < 2) return;
+  trimAt = S.disp;
+  const last = S.trail[S.trail.length - 1];
+  if (!last || haversine(last, S.disp) > 5) {
+    S.trail.push(S.disp);
+    if (S.trail.length > 4000) S.trail = S.trail.filter((p, i) => i % 2 === 0 || i > 2000);   // thin out the oldest half on very long trips
+  }
+  const d = routeData(), t = trailData();
+  for (const m of [map, mini]) { m.getSource('route')?.setData(d); m.getSource('route-done')?.setData(t); }
 }
 function altData() {
   const f = (S.alts || []).map((r, i) => i === S.altIdx ? null : { type: 'Feature', geometry: { type: 'LineString', coordinates: r.coords }, properties: { i, t: fmtTime(r.dur) } }).filter(Boolean);
@@ -969,7 +1004,8 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-alt]
 function drawRoute() {
   map.getSource('route-alts')?.setData(altData()); paintAlts();
   const d = routeData();
-  [map, mini].forEach(m => m.getSource('route')?.setData(d));
+  const t = trailData();
+  [map, mini].forEach(m => { m.getSource('route')?.setData(d); m.getSource('route-done')?.setData(t); });
   $('nav').hidden = !S.route;
   $('radarDist').hidden = !S.route;
   $('trip').hidden = !S.route;
@@ -1067,7 +1103,7 @@ function clearRoute() {
   S.navActive = false; S.alts = null; document.body.classList.remove('preview');
   if (S.dest) window.viFx?.('clear');
   if (S.camMode === 'heading') setCamMode('north');
-  S.dest = null; S.route = null; S.stops = []; S.addingStop = false; document.body.classList.remove('addStop');
+  S.dest = null; S.route = null; S.stops = []; S.trail = []; S.addingStop = false; document.body.classList.remove('addStop');
   wpMarker.remove(); wpMini.remove(); drawRoute(); renderStops();
   $('search').value = '';
 }
@@ -1140,8 +1176,9 @@ function nearestIdx(coords, ll) {
   idxCache.set(ll, bi); return bi;
 }
 
-function projectOnRoute(p) {
-  const C = S.route.coords, k = Math.cos(toRad(p[1])) * 111320, kl = 110540;
+function projectOnRoute(p) { return projectOn(S.route.coords, p); }
+function projectOn(C, p) {
+  const k = Math.cos(toRad(p[1])) * 111320, kl = 110540;
   let best = { d: Infinity, i: 0, pt: p, brg: 0 };
   for (let i = 0; i < C.length - 1; i++) {
     const a = C[i], b = C[i + 1];
@@ -1475,7 +1512,7 @@ if (PC) {
   $('chips').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) chipSearch(+b.dataset.i); });
 }
 
-window.__vimap = { S, map, mini, onPos, PC, T, setDest, clearRoute, addStop, removeStop, beginAddStop, cancelAddStop, BLIP_COLOURS, openDialog, setFollow, saveBlips, BLIP_TYPES, blipSvg,
+window.__vimap = { S, map, mini, onPos, PC, T, setDest, clearRoute, route, addStop, removeStop, beginAddStop, cancelAddStop, BLIP_COLOURS, openDialog, setFollow, saveBlips, BLIP_TYPES, blipSvg,
   doSearch, searchPlaces, hideResults, paintResults, setResults: r => { results = r; selIdx = -1; }, quickList, categorySearch, CHIPS, searchCentre,
   haversine, fmtDist, fmtTime, toast, esc, remember, getRecents: () => recents, OVERPASS, startNav, stepText, setProfile, modeTimes, setCamMode, fitRoute, openPicker };   // handy for debugging in the console
 })();
