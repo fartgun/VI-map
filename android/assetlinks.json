@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "io.github.fartgun.wrapt",
+    "sha256_cert_fingerprints": ["8A:85:EE:12:6C:6A:1B:29:77:63:BD:FA:2D:60:E7:4F:94:2D:E1:EF:F3:F2:FA:A3:8F:5B:33:51:41:6E:09:CE"]
+  }
+}]

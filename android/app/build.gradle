@@ -1,0 +1,41 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'io.github.fartgun.wrapt'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.fartgun.wrapt'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    signingConfigs {
+        // Test key, committed on purpose so every test build installs over the last one.
+        // Play Store builds will use a separate upload key kept out of the repo.
+        test {
+            storeFile file('../test-key.jks')
+            storePassword 'wrapt-test'
+            keyAlias 'wrapt-test'
+            keyPassword 'wrapt-test'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.test }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.test
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2'
+    implementation 'com.google.androidbrowserhelper:locationdelegation:1.1.1'
+}

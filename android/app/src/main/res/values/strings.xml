@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appName">Wrapt</string>
+    <string name="launchUrl">https://fartgun.github.io/wrapt/index.html?source=twa</string>
+    <string name="assetStatements" translatable="false">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://fartgun.github.io\" } }]</string>
+</resources>

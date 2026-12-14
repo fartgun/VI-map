@@ -767,4 +767,62 @@ if (!PC && !standalone && !store.get('vimap.installTip', false)) setTimeout(() =
 const go = new URLSearchParams(location.search).get('go');
 if (go === 'search') setTimeout(() => $('search').focus(), 600);
 if (go === 'home') setTimeout(() => { const h = S.blips.find(b => b.type === 'home'); if (h) V.setDest(h.ll, h.name); else V.toast('Set your home first: tap search, then Add Home'); }, 1500);
+
+// ============ links from other apps ============
+// The Android app hands over geo: / google.navigation: links as ?nav=<the link>. Plain "lat,lng" or an address works too,
+// so wrapt/?nav=53.34,-3.41 or ?nav=10 High Street, Prestatyn can be tested in any browser.
+function parseNavLink(raw) {
+  let s = String(raw || '').trim(), q = '', label = '';
+  const num = '(-?\\d+(?:\\.\\d+)?)', LL = new RegExp('^' + num + '\\s*,\\s*' + num);
+  const dec = t => { try { return decodeURIComponent(t.replace(/\+/g, ' ')); } catch { return t; } };
+  const param = (qs, k) => { const m = qs.match(new RegExp('(?:^|[?&;])' + k + '=([^&]*)')); return m ? dec(m[1]) : ''; };
+  let scheme = (s.match(/^([a-z][a-z0-9.+-]*):/i) || [])[1]?.toLowerCase() || '';
+  if (scheme === 'http' || scheme === 'https') {   // Google Maps web links: ?destination= / ?daddr= / ?q= / ?ll=
+    const qs = s.split('?')[1] || '';
+    s = param(qs, 'destination') || param(qs, 'daddr') || param(qs, 'q') || param(qs, 'll') || s;
+    scheme = '';
+  }
+  if (scheme === 'geo') {
+    const body = s.slice(4), [path, qs = ''] = body.split('?');
+    q = param(qs, 'q');
+    const m = path.match(LL);
+    if (m && !(+m[1] === 0 && +m[2] === 0)) {   // real coordinates win; an address alongside them becomes the label
+      const lab = q.match(/\(([^)]*)\)\s*$/);
+      return { ll: [+m[2], +m[1]], name: lab ? lab[1].trim() : (LL.test(q) ? '' : q) };
+    }
+  } else if (scheme === 'google.navigation') {
+    const qs = s.slice(18);
+    q = param(qs, 'q') || param(qs, 'll') || dec(qs.split('&')[0]);
+    if (/^q=/.test(q)) q = q.slice(2);
+  } else if (scheme) return null;
+  else q = s;
+  // "lat,lng(Label)" or "lat,lng" or an address
+  const lm = q.match(/\(([^)]*)\)\s*$/); if (lm) { label = lm[1].trim(); q = q.slice(0, lm.index).trim(); }
+  const m = q.match(LL);
+  if (m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180 && q.replace(LL, '').trim() === '') return { ll: [+m[2], +m[1]], name: label };
+  q = q.replace(/\s+/g, ' ').trim();
+  return q ? { q, name: label } : null;
+}
+V.parseNavLink = parseNavLink;
+const navRaw = new URLSearchParams(location.search).get('nav');
+if (navRaw) {
+  history.replaceState(null, '', location.pathname);   // a reload shouldn't route again
+  const target = parseNavLink(navRaw);
+  // test builds: show what the other app sent, so the link format can be checked (remove once Domino's is confirmed)
+  if (/^[a-z.]+:/i.test(navRaw) && !/^https?:/i.test(navRaw)) setTimeout(() => V.toast('Link: ' + navRaw, 8000), 2500);
+  if (!target) V.toast("Couldn't read that link");
+  else (async () => {
+    // wait for the map, and (on a phone) a GPS fix so the route preview can open straight away
+    await new Promise(r => { if (map.loaded()) r(); map.once('load', r); setTimeout(r, 10000); });
+    for (let i = 0; i < 40 && !PC && !S.pos; i++) await new Promise(r => setTimeout(r, 250));
+    if (target.ll) { V.setDest(target.ll, target.name || 'Delivery'); return; }
+    try {
+      const found = (await V.searchPlaces(target.q, undefined)).filter(r => r.ll && r.kind !== 'blip' && r.kind !== 'recent');
+      if (found[0]) { V.remember(target.q, found[0].ll); V.setDest(found[0].ll, target.name || target.q); return; }
+    } catch {}
+    // nothing certain: show the search so the driver can pick
+    $('search').value = target.q; V.doSearch(target.q);
+    V.toast('Pick the right address from the list');
+  })();
+}
 })();

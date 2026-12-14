@@ -1277,6 +1277,6 @@ if (PC) {
 }
 
 window.__vimap = { S, map, mini, onPos, PC, T, setDest, clearRoute, openDialog, setFollow, saveBlips, BLIP_TYPES, blipSvg,
-  doSearch, hideResults, paintResults, setResults: r => { results = r; selIdx = -1; }, quickList, categorySearch, CHIPS, searchCentre,
+  doSearch, searchPlaces, hideResults, paintResults, setResults: r => { results = r; selIdx = -1; }, quickList, categorySearch, CHIPS, searchCentre,
   haversine, fmtDist, fmtTime, toast, esc, remember, getRecents: () => recents, OVERPASS, startNav, setProfile, modeTimes, setCamMode, fitRoute, openPicker };   // handy for debugging in the console
 })();
