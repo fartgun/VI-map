@@ -210,6 +210,9 @@ function loop() {
   }
   requestAnimationFrame(loop);
 }
+// keep a snapped cursor (and its name label) locked to the place while the map moves. The loop above runs on its own
+// animation frame, which can land before the map applies a drag, so on its own the cursor trailed a frame behind.
+map.on('move', () => { if (target && !cur.hidden) { const q = map.project(target.ll); target.pt = q; place(q.x, q.y); } });
 paintSoundBtn();
 new MutationObserver(paintSoundBtn).observe(document.body, { attributes: true, attributeFilter: ['data-ui'] });
 requestAnimationFrame(loop);
