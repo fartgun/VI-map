@@ -102,14 +102,37 @@ async function overpass(q, signal) {
   return null;
 }
 const detailCache = new Map();
+let nomLast = 0;
+async function nominatimTags(p, signal) {
+  const wait = nomLast + 1100 - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  nomLast = Date.now();
+  const d = 0.004, ll = p.ll;
+  const vb = [ll[0] - d, ll[1] + d, ll[0] + d, ll[1] - d].map(v => v.toFixed(5)).join(',');
+  const j = await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&extratags=1&addressdetails=1&limit=5&bounded=1&viewbox=${vb}&q=${encodeURIComponent(p.name)}`, { signal })).json();
+  if (!Array.isArray(j) || !j.length) return null;
+  const x = j.sort((a, b) => V.haversine(ll, [+a.lon, +a.lat]) - V.haversine(ll, [+b.lon, +b.lat]))[0];
+  if (V.haversine(ll, [+x.lon, +x.lat]) > 250) return null;
+  const a = x.address || {}, t = { ...(x.extratags || {}) };
+  if (a.house_number) t['addr:housenumber'] = a.house_number;
+  if (a.road) t['addr:street'] = a.road;
+  t['addr:city'] = a.city || a.town || a.village || a.suburb;
+  if (a.postcode) t['addr:postcode'] = a.postcode;
+  t[x.category] = x.type;
+  t._osm = x.osm_type + '/' + x.osm_id;
+  return t;
+}
 async function placeTags(p, signal) {
   const k = p.name + p.ll.map(v => v.toFixed(4));
   if (detailCache.has(k)) return detailCache.get(k);
-  const nm = p.name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  const q = `[out:json][timeout:8];nwr(around:80,${p.ll[1]},${p.ll[0]})["name"="${nm}"];out tags center 3;`;
-  const j = await overpass(q, signal);
-  const el = j?.elements?.sort((a, b) => Object.keys(b.tags || {}).length - Object.keys(a.tags || {}).length)[0];
-  const tags = el?.tags || null;
+  let tags = null;
+  try { tags = await nominatimTags(p, signal); } catch (e) { if (e.name === 'AbortError') throw e; }
+  if (!tags) {   // fallback: Overpass (can be slow when busy)
+    const nm = p.name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const q = `[out:json][timeout:6];nwr(around:80,${p.ll[1]},${p.ll[0]})["name"="${nm}"];out tags center 3;`;
+    const j = await Promise.race([overpass(q, signal), new Promise(r => setTimeout(() => r(null), 7000))]);
+    const el = j?.elements?.sort((a, b) => Object.keys(b.tags || {}).length - Object.keys(a.tags || {}).length)[0];
+    tags = el?.tags || null;
+  }
   detailCache.set(k, tags);
   return tags;
 }
@@ -144,6 +167,7 @@ sheet.innerHTML = `<div class="grab"></div>
     <button id="psSave" class="ps-round" title="Save as a blip">${svg(IC.save)}</button>
     <button id="psShare" class="ps-round" title="Share">${svg(IC.share)}</button>
   </div>
+  <div id="psTags" class="ps-tags" hidden></div>
   <p id="psSrc" class="ps-src"></p>`;
 document.body.appendChild(sheet);
 let cur = null, detAbort = null, pin = null;
@@ -154,7 +178,7 @@ function distText(ll) {
 }
 function open(p) {
   if (!p || !p.ll) return;
-  closeDetails(); V.hideResults(); endSearch();
+  closeDetails(); V.hideResults(true); endSearch();
   cur = p;
   document.body.classList.add('placeOpen');
   $('psName').textContent = p.name || 'Dropped pin';
@@ -163,7 +187,7 @@ function open(p) {
   const d = distText(p.ll);
   $('psDist').hidden = !d; if (d) $('psDist').innerHTML = `<b>${esc(d)}</b><small>Distance</small>`;
   $('psHours').hidden = true; $('psAddr').hidden = true; $('psPhoto').hidden = true; $('psCall').hidden = true; $('psWeb').hidden = true;
-  $('psSrc').textContent = '';
+  $('psSrc').textContent = ''; $('psTags').hidden = true;
   const isBlip = !!p.blip;
   $('psSave').innerHTML = svg(isBlip ? IC.saved : IC.save); $('psSave').title = isBlip ? 'Edit blip' : 'Save as a blip';
   $('psSave').classList.toggle('on', isBlip);
@@ -180,7 +204,8 @@ function open(p) {
 async function loadDetails(p, signal) {
   try {
     const t = await placeTags(p, signal);
-    if (cur !== p || !t) return;
+    if (cur !== p) return;
+    if (!t) { $('psSrc').innerHTML = `No extra details on OpenStreetMap yet · <a href="https://www.openstreetmap.org/#map=19/${p.ll[1]}/${p.ll[0]}" target="_blank" rel="noopener">Add them</a>`; return; }
     const hs = hoursStatus(t.opening_hours);
     if (hs) { $('psHours').innerHTML = `<b class="${hs.open ? 'open' : 'shut'}">${hs.open ? 'Open' : 'Closed'}</b><small>${esc(hs.text)}</small>`; $('psHours').hidden = false; }
     else if (t.opening_hours) { $('psHours').innerHTML = `<b>Hours</b><small>${esc(t.opening_hours.slice(0, 40))}</small>`; $('psHours').hidden = false; }
@@ -188,10 +213,24 @@ async function loadDetails(p, signal) {
     const tel = t.phone || t['contact:phone']; if (tel) { $('psCall').hidden = false; $('psCall').dataset.tel = tel.split(';')[0].trim(); }
     const web = t.website || t['contact:website']; if (web && /^https?:\/\//.test(web)) { $('psWeb').hidden = false; $('psWeb').href = web; $('psWeb').innerHTML = svg(IC.web) + esc(web.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').slice(0, 40)); }
     if (!p.sub) $('psType').textContent = (t.shop || t.amenity || t.tourism || t.leisure || '').replace(/_/g, ' ');
-    $('psSrc').textContent = 'Details from OpenStreetMap';
+    const chips = [];
+    if (t.cuisine) chips.push(t.cuisine.split(';').slice(0, 2).map(c => c.replace(/_/g, ' ')).join(', '));
+    if (t.takeaway === 'yes' || t.takeaway === 'only') chips.push(t.takeaway === 'only' ? 'Takeaway only' : 'Takeaway');
+    if (t.delivery === 'yes') chips.push('Delivery');
+    if (t.indoor_seating === 'yes') chips.push('Indoor seating');
+    if (t.outdoor_seating === 'yes') chips.push('Outdoor seating');
+    if (t.wheelchair === 'yes') chips.push('Wheelchair access');
+    if (t.drive_through === 'yes') chips.push('Drive-through');
+    if (t.brand && t.brand !== p.name) chips.push(t.brand);
+    let html = chips.map(c => `<span>${esc(c)}</span>`).join('');
+    if (t['fhrs:id']) html += `<a href="https://ratings.food.gov.uk/business/${encodeURIComponent(t['fhrs:id'])}" target="_blank" rel="noopener">Food hygiene rating ↗</a>`;
+    if (html) { $('psTags').innerHTML = html; $('psTags').hidden = false; }
+    if (!t.opening_hours && !(t.phone || t['contact:phone'])) $('psHours').innerHTML = '<b>Hours</b><small>Not listed</small>', $('psHours').hidden = false;
+    const edit = t._osm ? `https://www.openstreetmap.org/${t._osm}` : `https://www.openstreetmap.org/#map=19/${p.ll[1]}/${p.ll[0]}`;
+    $('psSrc').innerHTML = `Details from OpenStreetMap · <a href="${edit}" target="_blank" rel="noopener">Missing info? Add it</a>`;
     const ph = await photoFor(t, signal);
     if (cur === p && ph) { $('psPhoto').innerHTML = `<img src="${esc(ph)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.hidden=true">`; $('psPhoto').hidden = false; }
-  } catch (e) { /* details are a bonus: the card still works without them */ }
+  } catch (e) { if (e.name !== 'AbortError' && cur === p) $('psSrc').textContent = 'Couldn\'t load extra details right now'; }
 }
 function close() {
   if (!cur && sheet.hidden) return;

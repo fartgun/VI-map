@@ -706,8 +706,11 @@ function pickResult(i) {
   if (window.viPlace) window.viPlace.open({ name: r.name, sub: r.sub, ll: r.ll, kind: r.kind || 'search' });
   else setDest(r.ll, r.name);
 }
-function hideResults() { $('results').classList.remove('show'); document.querySelectorAll('#chips button.on').forEach(b => b.classList.remove('on')); }
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#searchWrap')) hideResults(); });
+function hideResults(keepChip) { $('results').classList.remove('show'); if (!keepChip) document.querySelectorAll('#chips button.on').forEach(b => b.classList.remove('on')); }
+// close the list when pressing elsewhere, but not on the map (a drag is just panning) or the chips (they toggle themselves)
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#searchWrap,#chips,#map,#placeSheet')) hideResults(); });
+// a tap on empty map (not a drag) closes the list and turns the chip off
+map.on('click', e => { if (!window.viFind || !window.viFind(e.point)) hideResults(); });
 
 // ---------- routing ----------
 async function setDest(ll, name) {
