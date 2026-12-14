@@ -4,6 +4,26 @@
 // street furniture and other clutter we never draw as places
 const POI_SKIP = ['bollard', 'gate', 'waste_basket', 'telephone', 'recycling', 'shelter', 'bench', 'drinking_water', 'lift_gate',
   'toilets', 'information', 'garden', 'brownfield', 'entrance', 'stile', 'cycle_barrier', 'sally_port', 'toll_booth', 'parking', 'bicycle_parking', 'motorcycle_parking', 'post_box', 'vending', 'atm', 'charging_station', 'office'];
+// Overture Maps buildings: global footprints (OSM + Microsoft/Google/Esri ML outlines), read straight from their public PMTiles
+const OVB_DEFAULT = '2026-11-18.0';
+let OVB_ON = false;
+try {
+  if (window.pmtiles && window.maplibregl && !/(^|;)ovb=off/.test(localStorage.getItem('vimap.ovb.flags') || '')) {
+    maplibregl.addProtocol('pmtiles', new pmtiles.Protocol().tile); OVB_ON = true;
+  }
+} catch {}
+function ovbUrl() {
+  let rel = OVB_DEFAULT; try { rel = JSON.parse(localStorage.getItem('vimap.ovb.rel') || 'null')?.r || OVB_DEFAULT; } catch {}
+  return `pmtiles://https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/${rel}/buildings.pmtiles`;
+}
+// check for a newer Overture release now and then (used from the next launch)
+try {
+  const c = JSON.parse(localStorage.getItem('vimap.ovb.rel') || 'null');
+  if (!c || Date.now() - c.t > 5 * 864e5) fetch('https://stac.overturemaps.org/catalog.json').then(r => r.json()).then(j => {
+    if (j.latest) localStorage.setItem('vimap.ovb.rel', JSON.stringify({ r: j.latest, t: Date.now() }));
+  }).catch(() => {});
+} catch {}
+window.viOvbOff = () => { OVB_ON = false; };
 const FONT_URL = new URL('fonts/', location.href).href + '{fontstack}/{range}.pbf';
 
 const THEMES = [
@@ -158,6 +178,15 @@ function makeStyle(theme, mini) {
       ['==', ['slice', ['get', 'ref'], 0, 1], 'A'], theme.ui === 'uk' ? '#000000' : '#ffd200',
       '#000000'];
     layers.push(
+      OVB_ON ? { id: 'buildings-3d', type: 'fill-extrusion', source: 'ovb', 'source-layer': 'building', minzoom: 13,
+        filter: ['!=', ['get', 'is_underground'], true],
+        paint: {
+          'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'height'], ['*', ['get', 'num_floors'], 3.2], 6], 0, C.bld[0], 12, C.bld[1], 40, C.bld[2], 120, C.bld[3]],
+          'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.5, ['coalesce', ['get', 'height'], ['*', ['get', 'num_floors'], 3.2], 6]],
+          'fill-extrusion-base': ['coalesce', ['get', 'min_height'], 0],
+          'fill-extrusion-opacity': C.bldOpacity,
+          'fill-extrusion-vertical-gradient': true
+        } } :
       { id: 'buildings-3d', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 13,
         paint: {
           'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 0, C.bld[0], 12, C.bld[1], 40, C.bld[2], 120, C.bld[3]],
@@ -209,7 +238,8 @@ function makeStyle(theme, mini) {
   return {
     version: 8,
     glyphs: FONT_URL,
-    sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
+    sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
+      ...(OVB_ON && !mini ? { ovb: { type: 'vector', url: ovbUrl(), attribution: '<a href="https://overturemaps.org">Overture Maps</a>' } } : {}) },
     light: { anchor: 'viewport', color: C.light, intensity: 0.3, position: [1.3, 210, 35] },
     layers
   };

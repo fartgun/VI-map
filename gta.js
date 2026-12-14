@@ -158,6 +158,7 @@ if (PC) document.addEventListener('click', e => {
 function cardShow(t) {
   const c = map.getCenter().toArray();
   const k = t ? keyOf(t) : 'free';
+  if (!t) $('scType').textContent = `${c[1].toFixed(4)}, ${c[0].toFixed(4)}`;   // empty map: live coordinates as you pan
   if (k === cardFor && !$('selCard').hidden) return;
   cardFor = k;
   $('selCard').classList.toggle('info', !!(t && t.kind !== 'waypoint'));

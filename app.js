@@ -217,7 +217,14 @@ mini.on('styledata', () => ensureExtras(mini, false));
 mini.on('load', () => ensureExtras(mini, false));
 map.on('styleimagemissing', e => viAddMissingImage(map, e.id, T()));
 mini.on('styleimagemissing', e => viAddMissingImage(mini, e.id, T()));
-map.on('error', e => { if (/Failed to fetch|NetworkError/.test(e?.error?.message || '')) toast('Map data not loading. Check your connection.'); });
+let ovbFails = 0;
+map.on('error', e => {
+  if (e.sourceId === 'ovb' && ++ovbFails === 3) {   // Overture buildings unavailable: fall back to OpenStreetMap buildings
+    try { localStorage.removeItem('vimap.ovb.rel'); } catch {}
+    window.viOvbOff?.(); const t = S.theme; S.theme = null; setTheme(t); return;
+  }
+  if (e.sourceId === 'ovb') return;
+   if (/Failed to fetch|NetworkError/.test(e?.error?.message || '')) toast('Map data not loading. Check your connection.'); });
 
 function setTheme(id) {
   const t = viTheme(id); if (t.id === S.theme && map.isStyleLoaded()) { paintModeSegs(); return; }
