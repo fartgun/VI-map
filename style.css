@@ -340,8 +340,8 @@ body[data-ui=gta] #dirFromIn,#dirToIn{font-size:20px}
 #dirFromRes,#dirToRes{position:absolute;left:24px;right:0;top:100%;z-index:3;list-style:none;margin:0;padding:0;background:var(--panel);border-radius:8px;box-shadow:var(--shadow);max-height:280px;overflow-y:auto}
 body[data-ui=gta] #dirFromRes,#dirToRes{background:#121218}
 #dirFromRes:empty,#dirToRes:empty{display:none}
-#dirFromRes li,#dirToRes li{padding:9px 12px;cursor:pointer;font:16px var(--font)}
-#dirFromRes li:hover,#dirToRes li:hover{background:var(--hl)}
+#dirFromRes li,#dirToRes li,#dirStopRes li{padding:9px 12px;cursor:pointer;font:16px var(--font)}
+#dirFromRes li:hover,#dirToRes li:hover,#dirStopRes li:hover{background:var(--hl)}
 #dirFromRes small,#dirToRes small{display:block;color:var(--dim);font:12px Inter,sans-serif}
 
 #area[hidden]{display:none!important}
@@ -724,3 +724,39 @@ button{touch-action:manipulation}
 #setVoiceBox label{margin-top:0}
 .set-g select{flex:1;min-width:0;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 8px;font:15px Inter,sans-serif}
 #setVoiceTest{margin-top:10px;width:100%;font-size:16px}
+
+/* ---------- extra stops ---------- */
+.stopMark{width:30px;height:30px}
+#stopBar{display:none}
+body.phone.preview #stopBar,body.phone.addStop.routing #stopBar{display:flex;position:absolute;left:10px;right:10px;bottom:calc(132px + var(--safe-b));z-index:6;gap:6px;
+  overflow-x:auto;scrollbar-width:none;align-items:center}
+body.phone.preview #altList{bottom:calc(182px + var(--safe-b))}
+body.phone.preview #fabs{bottom:calc(186px + var(--safe-b))}
+body.phone.preview:has(#altList:not([hidden])) #fabs{bottom:calc(244px + var(--safe-b))}
+body.phone.searching #stopBar,body.placeOpen #stopBar{display:none!important}
+body.phone.searching #trip{display:none!important}
+.stopChip,.stopAdd,.stopHint{flex:none;display:flex;align-items:center;gap:6px;height:42px;padding:0 6px 0 8px;border-radius:21px;background:var(--panel);color:var(--ink);
+  box-shadow:var(--shadow);border:1px solid var(--line);font:600 14px Inter,sans-serif;max-width:60%}
+.stopChip i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:700 12px Inter,sans-serif;font-style:normal;color:#fff;border:2px solid #fff;flex:none}
+body[data-ui=gta] .stopChip i{color:#111;font:16px var(--font)}
+.stopChip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.stopChip button{width:30px;height:30px;border-radius:50%;border:0;background:var(--hl);color:var(--ink);cursor:pointer;flex:none}
+.stopAdd{padding:0 16px;cursor:pointer;color:var(--accent)}
+.stopHint{padding:0 14px;font-weight:400;color:var(--dim);max-width:none}
+body[data-ui=gta] .stopChip,body[data-ui=gta] .stopAdd,body[data-ui=gta] .stopHint{font:19px var(--font);letter-spacing:.03em}
+/* PC directions panel */
+.dft .row.stop{padding:5px 0}
+.dft .dot.n{width:22px;height:22px;border:2px solid #fff;box-shadow:0 0 0 1.5px #111;display:grid;place-items:center;font:700 11px Inter,sans-serif;font-style:normal;color:#fff;margin:0 -4px}
+body[data-ui=gta] .dft .dot.n{color:#111;font:15px var(--font)}
+.dft .row.stop .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dft .row.stop .rm{width:30px;height:30px;border-radius:50%;border:0;background:var(--hl);color:var(--ink);cursor:pointer}
+#dirStopIn{flex:1;height:38px;border-radius:8px;border:1.5px solid var(--accent);background:transparent;color:var(--ink);padding:0 10px;font:16px var(--font);outline:none}
+#dirStopRes{position:absolute;left:24px;right:0;top:100%;z-index:3;list-style:none;margin:0;padding:0;background:var(--panel);border-radius:8px;box-shadow:var(--shadow);max-height:280px;overflow-y:auto}
+
+/* blip colour picker */
+.dlgLabel{display:block;color:var(--dim);font:600 13px Inter,sans-serif;margin:-4px 0 6px}
+#blipColours{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 14px}
+#blipColours button{width:30px;height:30px;border-radius:50%;border:2px solid var(--line);background:var(--c);cursor:pointer;padding:0}
+#blipColours button.def{width:auto;padding:0 10px;border-radius:15px;background:var(--hl);color:var(--ink);font:600 12px Inter,sans-serif;display:flex;align-items:center;gap:6px}
+#blipColours button.def::before{content:'';width:14px;height:14px;border-radius:50%;background:var(--c);border:1px solid rgba(0,0,0,.4)}
+#blipColours button.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}

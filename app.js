@@ -69,9 +69,9 @@ function distToSeg(p, a, b) {
 // ---------- icons ----------
 // your blips: GTA blip badges in the VI styles, Google-style circles in UK Roads
 // GTA VI palette: light blue, pink, purple, yellow, mint, orange, teal
-const G = { blue: '#7cc8ff', pink: '#ff9ec7', purple: '#c3a6ff', yellow: '#ffd84d', mint: '#6fe3a0', orange: '#ffb25c', teal: '#5fe0d0', white: '#ffffff' };
+const G = { blue: '#7cc8ff', pink: '#ff9ec7', purple: '#c3a6ff', yellow: '#ffd84d', mint: '#6fe3a0', orange: '#ffb25c', teal: '#5fe0d0', cyan: '#6ff3ff', white: '#ffffff' };
 const BLIP_TYPES = {
-  home:    { label: 'Home',     glyph: 'home',       gta: G.blue,   uk: '#1a73e8' },
+  home:    { label: 'Home',     glyph: 'home',       gta: G.cyan,   uk: '#1a73e8' },
   work:    { label: 'Work',     glyph: 'work',       gta: G.yellow, uk: '#8d6e63' },
   friend:  { label: 'Friend',   glyph: 'person',     gta: G.mint,   uk: '#12938d' },
   partner: { label: 'Partner',  glyph: 'heart',      gta: G.pink,   uk: '#e52b6f' },
@@ -96,18 +96,23 @@ const BLIP_TYPES = {
   flag:    { label: 'Flag',     glyph: 'flag',       gta: G.yellow, uk: '#d93025' },
   star:    { label: 'Star',     glyph: 'star',       gta: G.yellow, uk: '#f2a600' }
 };
-const blipSvg = t => {
+// colours a blip can be changed to (null = the type's own colour in each style)
+const BLIP_COLOURS = ['#6ff3ff', '#7cc8ff', '#1a73e8', '#6fe3a0', '#188038', '#ffd84d', '#ffb25c', '#e8710a', '#ff9ec7', '#e52b6f', '#d93025', '#c3a6ff', '#5e35b1', '#ffffff', '#5f6368', '#111111'];
+const isLight = c => { const n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (r * 299 + g * 587 + b * 114) / 1000 > 150; };
+const blipSvg = (t, colour) => {
   const b = BLIP_TYPES[t] || BLIP_TYPES.star, d = (window.VI_GLYPH || {})[b.glyph] || '';
   if (document.body.dataset.ui !== 'gta') {
-    return `<svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="14" fill="rgba(0,0,0,.28)"/><circle cx="16" cy="16" r="14" fill="#fff"/>` +
-      `<circle cx="16" cy="16" r="12" fill="${b.uk}"/><path d="${d}" fill="#fff" fill-rule="evenodd" transform="translate(6 6) scale(.833)"/></svg>`;
+    const c = colour || b.uk, ink = colour && isLight(colour) ? '#111' : '#fff';
+    return `<svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="14" fill="rgba(0,0,0,.28)"/><circle cx="16" cy="16" r="14" fill="${colour && colour.toLowerCase() === '#ffffff' ? '#5f6368' : '#fff'}"/>` +
+      `<circle cx="16" cy="16" r="12" fill="${c}"/><path d="${d}" fill="${ink}" fill-rule="evenodd" transform="translate(6 6) scale(.833)"/></svg>`;
   }
+  const c = colour || b.gta, ink = isLight(c) ? '#111' : '#fff';
   const shape = b.oct
     ? '<path d="M11 3h10l8 8v10l-8 8H11l-8-8V11z" FILL/>'
     : '<rect x="3" y="3" width="26" height="26" rx="7" FILL/>';
   return `<svg viewBox="0 0 32 32"><g transform="translate(0 1.5)">${shape.replace('FILL', 'fill="rgba(0,0,0,.45)"')}</g>` +
-    shape.replace('FILL', `fill="${b.gta}" stroke="#111" stroke-width="2.6" stroke-linejoin="round"`) +
-    `<path d="${d}" fill="#111" fill-rule="evenodd" transform="translate(7.5 7.5) scale(.708)"/></svg>`;
+    shape.replace('FILL', `fill="${c}" stroke="#111" stroke-width="2.6" stroke-linejoin="round"`) +
+    `<path d="${d}" fill="${ink}" fill-rule="evenodd" transform="translate(7.5 7.5) scale(.708)"/></svg>`;
 };
 const ARROWS = {
   straight: '<path d="M16 4l7 9h-5v15h-4V13H9z" fill="#fff"/>',
@@ -128,7 +133,15 @@ const arrowPlayerSvg = ui => ui !== 'gta'
   ? '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#1f5da8" stroke="#fff" stroke-width="3"/><path d="M20 8l8 20-8-4.5-8 4.5z" fill="#fff"/></svg>'
   : '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#141414" stroke="#fff" stroke-width="2.5"/><path d="M20 8l8 20-8-4.5-8 4.5z" fill="#fff"/></svg>';
 const playerSvg = ui => S.camMode === 'heading' ? arrowPlayerSvg(ui) : dotSvg(ui);
-const wpSvg = c => `<svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="14" fill="${c}" stroke="#222" stroke-width="3"/><circle cx="17" cy="17" r="5" fill="#fff"/></svg>`;
+// destination marker. Game styles: a plain glowing pink mission-style dot (n = stop number, drawn inside)
+const wpSvg = (c, ui = T().ui, n) => ui === 'gta'
+  ? `<svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="15" fill="${c}" opacity=".35"/><circle cx="17" cy="17" r="11.5" fill="${c}" stroke="#fff" stroke-opacity=".85" stroke-width="2"/>` +
+    (n ? `<text x="17" y="22.5" text-anchor="middle" font-family="Bebas Neue,sans-serif" font-size="16" fill="#111">${n}</text>` : '') + '</svg>'
+  : `<svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="14" fill="${c}" stroke="#222" stroke-width="3"/>` +
+    (n ? `<text x="17" y="22" text-anchor="middle" font-family="Inter,sans-serif" font-weight="700" font-size="15" fill="#fff">${n}</text>` : '<circle cx="17" cy="17" r="5" fill="#fff"/>') + '</svg>';
+// each leg of a route with stops gets its own colour, like other sat navs (first leg = the style's route colour)
+const legColour = (i, t = T()) => i === 0 ? t.c.route : i % 2 ? (t.c.route2 || t.c.route) : (t.c.route3 || t.c.route);
+const legExpr = t => ['case', ['==', ['get', 'leg'], 0], t.c.route, ['==', ['%', ['get', 'leg'], 2], 1], t.c.route2 || t.c.route, t.c.route3 || t.c.route];
 
 // ---------- state ----------
 const S = {
@@ -136,7 +149,7 @@ const S = {
   disp: null, dispHead: 0,          // smoothed values drawn on screen
   follow: true, mode: 'drive', profile: 'car',
   theme: store.get(LS_STYLE, null), snap: null, limitAt: null,
-  dest: null, route: null, stepIdx: 0, lastReroute: 0, routing: false, offCount: 0,
+  dest: null, stops: [], addingStop: false, route: null, stepIdx: 0, lastReroute: 0, routing: false, offCount: 0,
   blips: store.get(LS_KEY, []),
   camMode: 'north', from: null, ctxLngLat: null, ctxBlip: null, editing: null, camBusy: false, touching: false, zoomHold: 0, nextDist: null
 };
@@ -221,7 +234,7 @@ function ensureExtras(m, big) {
     paint: { 'line-color': T().c.routeCase, 'line-width': big ? 14 : 8 } }, before);
   m.addLayer({ id: 'route-line', type: 'line', source: 'route',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': T().c.route, 'line-width': big ? 9 : 5 } }, before);
+    paint: { 'line-color': legExpr(T()), 'line-width': big ? 9 : 5 } }, before);
   if (big) { try { m.setSky(T().c.sky); } catch {} }
 }
 map.on('styledata', () => ensureExtras(map, true));
@@ -247,7 +260,7 @@ function setTheme(id) {
   for (const m of [map, mini]) for (const id of m.listImages()) if (/^(poi|shield)-/.test(id)) { try { m.removeImage(id); } catch {} }
   map.setStyle(makeViStyle(t, false), { diff: false }); mini.setStyle(makeViStyle(t, true), { diff: false });
   refreshPlayer();
-  wpEl.innerHTML = wpSvg(t.c.route);
+  renderStops();
   renderBlips(); paintBlipChooser();
   if (S.route) progress();
   paintModeSegs();
@@ -327,20 +340,35 @@ const wpEl = document.createElement('div');
 wpEl.className = 'wpMark';
 wpEl.innerHTML = wpSvg(T().c.route);
 const wpMarker = new maplibregl.Marker({ element: wpEl });
-const wpMini = new maplibregl.Marker({ element: (() => { const e = document.createElement('div'); e.style.cssText = 'width:13px;height:13px;border-radius:50%;background:#ff4f9a;border:2px solid #fff;box-shadow:0 0 0 1px #000'; return e; })() });
+const wpMiniEl = document.createElement('div'); wpMiniEl.style.cssText = 'width:13px;height:13px;border-radius:50%;background:#ff4f9a;border:2px solid #fff;box-shadow:0 0 0 1px #000';
+const wpMini = new maplibregl.Marker({ element: wpMiniEl });
+let stopMarkers = [];
+function renderStops() {
+  stopMarkers.forEach(m => m.remove()); stopMarkers = [];
+  const t = T();
+  wpEl.innerHTML = wpSvg(t.ui === 'gta' ? t.c.route : legColour(S.stops.length, t));
+  wpMiniEl.style.background = t.ui === 'gta' ? t.c.route : legColour(S.stops.length, t);
+  S.stops.forEach((st, i) => {
+    const c = legColour(i, t), el = document.createElement('div'); el.className = 'wpMark stopMark'; el.innerHTML = wpSvg(c, t.ui, i + 1); el.title = st.name;
+    stopMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(st.ll).addTo(map));
+    const me = document.createElement('div'); me.style.cssText = `width:10px;height:10px;border-radius:50%;background:${c};border:2px solid #fff`;
+    stopMarkers.push(new maplibregl.Marker({ element: me }).setLngLat(st.ll).addTo(mini));
+  });
+  paintStopBar(); if (PC) renderDirStops();
+}
 
 let blipMarkers = [];
 function renderBlips() {
   blipMarkers.forEach(m => m.remove()); blipMarkers = [];
   S.blips.forEach(b => {
-    const el = document.createElement('div'); el.className = 'blip'; el.innerHTML = blipSvg(b.type); el.title = b.name;
+    const el = document.createElement('div'); el.className = 'blip'; el.innerHTML = blipSvg(b.type, b.color); el.title = b.name;
     el.addEventListener('click', ev => { ev.stopPropagation(); if (window.viPlace) window.viPlace.open({ name: b.name, sub: BLIP_TYPES[b.type]?.label || 'Your blip', ll: b.ll, kind: 'blip', blip: b }); else showCtx(map.project(b.ll), b.ll, b); });
     blipMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(b.ll).addTo(map));
-    const me = document.createElement('div'); me.style.cssText = 'width:16px;height:16px'; me.innerHTML = blipSvg(b.type);
+    const me = document.createElement('div'); me.style.cssText = 'width:16px;height:16px'; me.innerHTML = blipSvg(b.type, b.color);
     blipMarkers.push(new maplibregl.Marker({ element: me }).setLngLat(b.ll).addTo(mini));
   });
   $('blipList').innerHTML = S.blips.length ? S.blips.map((b, i) =>
-    `<li data-i="${i}"><span class="bl">${blipSvg(b.type)}</span><span>${esc(b.name)}</span>` +
+    `<li data-i="${i}"><span class="bl">${blipSvg(b.type, b.color)}</span><span>${esc(b.name)}</span>` +
     `<button data-go="${i}" title="Route here">GO</button><button data-edit="${i}" title="Edit">EDIT</button></li>`).join('')
     : '<li class="empty">No blips yet.</li>';
 }
@@ -740,10 +768,13 @@ map.getCanvasContainer().addEventListener('wheel', () => { if (!$('ctx').hidden)
 map.on('click', e => { if (!window.viFind || !window.viFind(e.point)) hideResults(); });
 
 // ---------- routing ----------
-async function setDest(ll, name) {
+async function setDest(ll, name, keepStops) {
+  if (S.addingStop && S.dest) { addStop(ll, name); return; }
+  if (!keepStops) S.stops = [];
+  S.addingStop = false; document.body.classList.remove('addStop');
   window.viFx?.('waypoint');
   S.dest = { ll, name: name || 'Waypoint' };
-  S.route = null; drawRoute();
+  S.route = null; drawRoute(); renderStops();
   wpMarker.setLngLat(ll).addTo(map); wpMini.setLngLat(ll).addTo(mini);
   renderWp();
   if (PC) {
@@ -766,6 +797,51 @@ async function setDest(ll, name) {
     map.fitBounds(bb, { padding: { top: 120, bottom: 220, left: 50, right: 50 }, pitch: 0, bearing: 0, duration: 1000, maxZoom: 16 });
   }
 }
+// ---------- extra stops ----------
+// S.stops are visited in order before S.dest. Each leg of the route gets its own colour.
+const MAX_STOPS = 8;
+function addStop(ll, name) {
+  S.addingStop = false; document.body.classList.remove('addStop');
+  if (S.stops.length >= MAX_STOPS) { toast(`Up to ${MAX_STOPS} stops`); return; }
+  S.stops.push({ ll, name: name || 'Stop' }); window.viFx?.('waypoint');
+  toast(`Stop added: ${name || 'Stop'}`);
+  renderStops(); rerouteStops();
+}
+function removeStop(i) {
+  S.stops.splice(i, 1); window.viFx?.('clear'); renderStops(); rerouteStops();
+}
+function rerouteStops() {
+  if (!S.dest) return;
+  route().then(() => { if (S.route && (PC || !S.navActive)) fitRoute(); });
+}
+function beginAddStop() {
+  if (!S.dest) return;
+  S.addingStop = true; document.body.classList.add('addStop');
+  if (PC) { renderDirStops(); setTimeout(() => $('dirStopIn')?.focus(), 30); return; }
+  paintStopBar();
+  $('search').placeholder = 'Search for a stop';
+  document.body.classList.add('searching'); $('search').focus();   // the search box is hidden while routing until the sheet opens
+}
+function cancelAddStop() {
+  if (!S.addingStop) return;
+  S.addingStop = false; document.body.classList.remove('addStop'); $('search').placeholder = 'Search anywhere';
+  paintStopBar(); if (PC) renderDirStops();
+}
+// phone: a row of stops above the travel modes in the route preview
+const stopBar = document.createElement('div'); stopBar.id = 'stopBar'; document.body.appendChild(stopBar);
+function paintStopBar() {
+  if (PC) return;
+  const t = T();
+  stopBar.innerHTML = S.stops.map((st, i) => `<span class="stopChip"><i style="background:${legColour(i, t)}">${i + 1}</i><b>${esc(st.name)}</b><button data-rm="${i}" aria-label="Remove stop">&#10005;</button></span>`).join('') +
+    (S.addingStop ? '<span class="stopHint">Search or tap a place for the stop</span><button class="stopAdd" data-cancel="1">Cancel</button>'
+      : `<button class="stopAdd" data-add="1">+ ${S.stops.length ? 'Stop' : 'Add stop'}</button>`);
+  if (!S.addingStop) $('search').placeholder = 'Search anywhere';
+}
+stopBar.addEventListener('click', e => {
+  const rm = e.target.closest('[data-rm]'); if (rm) { removeStop(+rm.dataset.rm); return; }
+  if (e.target.closest('[data-add]')) beginAddStop();
+  if (e.target.closest('[data-cancel]')) cancelAddStop();
+});
 // phone: start turn-by-turn after the preview
 function startNav() {
   if (!S.route) return;
@@ -780,7 +856,8 @@ async function modeTimes() {
   if (!S.dest || !origin) return;
   timesAbort?.abort(); timesAbort = new AbortController();
   const t = {};
-  await Promise.all(MODES.map(([m]) => fetch(`${ROUTERS[m]}${origin[0]},${origin[1]};${S.dest.ll[0]},${S.dest.ll[1]}?overview=false`, { signal: timesAbort.signal })
+  const pts = [origin, ...S.stops.map(s => s.ll), S.dest.ll].map(p => `${p[0]},${p[1]}`).join(';');
+  await Promise.all(MODES.map(([m]) => fetch(`${ROUTERS[m]}${pts}?overview=false`, { signal: timesAbort.signal })
     .then(r => r.json()).then(j => { if (j.routes?.[0]) t[m] = j.routes[0].duration; }).catch(() => {})));
   document.querySelectorAll('.modeSeg').forEach(el => paintModeSeg(el, t));
 }
@@ -806,12 +883,15 @@ async function route() {
   try {
     // tell the router which way we're facing so it doesn't send us into a U-turn
     const moving = !PC && S.navActive && S.profile !== 'foot' && S.speed > 2;
-    const brg = moving ? `&bearings=${Math.round(S.heading)},60;` : '';
-    const alts = !S.navActive ? '&alternatives=3' : '';
-    const url = `${ROUTERS[S.profile]}${origin[0]},${origin[1]};${S.dest.ll[0]},${S.dest.ll[1]}?overview=full&geometries=geojson&steps=true${alts}${brg}`;
+    const brg = moving ? `&bearings=${Math.round(S.heading)},60` + ';'.repeat(S.stops.length + 1) : '';
+    const alts = !S.navActive && !S.stops.length ? '&alternatives=3' : '';   // the router only gives alternatives for a single leg
+    const pts = [origin, ...S.stops.map(s => s.ll), S.dest.ll].map(p => `${p[0]},${p[1]}`).join(';');
+    const url = `${ROUTERS[S.profile]}${pts}?overview=full&geometries=geojson&steps=true${alts}${brg}`;
     const r = await fetch(url, { signal: routeAbort.signal }); const j = await r.json();
     if (j.code !== 'Ok' || !j.routes?.length) { if (!S.route) toast('No route found to there.'); return; }
-    const mk = rt => ({ coords: rt.geometry.coordinates, dist: rt.distance, dur: rt.duration, steps: rt.legs.flatMap(l => l.steps) });
+    const mk = rt => ({ coords: rt.geometry.coordinates, dist: rt.distance, dur: rt.duration,
+      steps: rt.legs.flatMap((l, li) => l.steps.map(st => Object.assign(st, { leg: li }))),
+      legs: rt.legs.map(l => ({ dur: l.duration, dist: l.distance, coords: l.steps.flatMap((st, k) => (st.geometry?.coordinates || []).slice(k ? 1 : 0)) })) });
     if (!S.navActive) { S.alts = j.routes.slice(0, 3).map(mk); S.altIdx = 0; } else S.alts = null;
     S.route = S.alts ? S.alts[0] : mk(j.routes[0]);
     S.stepIdx = 0; S.offCount = 0; S.lastReroute = Date.now();
@@ -821,7 +901,11 @@ async function route() {
   finally { clearTimeout(tm); S.routing = false; }
 }
 function routeData() {
-  return { type: 'FeatureCollection', features: S.route ? [{ type: 'Feature', geometry: { type: 'LineString', coordinates: S.route.coords }, properties: {} }] : [] };
+  if (!S.route) return { type: 'FeatureCollection', features: [] };
+  const legs = S.route.legs?.length > 1 ? S.route.legs.filter(l => l.coords.length > 1) : null;
+  return { type: 'FeatureCollection', features: legs
+    ? legs.map((l, i) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: l.coords }, properties: { leg: S.route.legs.indexOf(l) } })).reverse()   // first leg drawn on top
+    : [{ type: 'Feature', geometry: { type: 'LineString', coordinates: S.route.coords }, properties: { leg: 0 } }] };
 }
 function altData() {
   const f = (S.alts || []).map((r, i) => i === S.altIdx ? null : { type: 'Feature', geometry: { type: 'LineString', coordinates: r.coords }, properties: { i, t: fmtTime(r.dur) } }).filter(Boolean);
@@ -871,6 +955,7 @@ function renderDirections() {
   if (document.activeElement !== fi) fi.value = S.from ? S.from.name : (S.pos ? 'Your location' : '');
   if (!S.from && !S.pos && S.dest) { $('dirSum').textContent = 'Choose a starting point'; $('dirSteps').innerHTML = ''; }
   if (document.activeElement !== $('dirToIn')) $('dirToIn').value = S.dest ? S.dest.name : '';
+  $('dirAddStop').hidden = !S.dest || S.addingStop;
 
   if (!S.route) { if (S.from || S.pos || !S.dest) { $('dirSum').textContent = ''; $('dirSteps').innerHTML = ''; } return; }
   $('dirSum').innerHTML = `<b>${esc(fmtTime(S.route.dur))}</b> ${esc(fmtDist(S.route.dist))}`;
@@ -911,12 +996,28 @@ attachPlaceBox($('dirToIn'), $('dirToRes'), true, r => {
   if (r.kind === 'mine') { if (S.pos) setDest(S.pos, 'Your location'); else toast('Location not available yet'); return; }
   remember(r.name, r.ll); setDest(r.ll, r.name);
 });
+// PC: stops sit between From and To
+function renderDirStops() {
+  const box = $('dirStops'); if (!box) return;
+  const t = T();
+  box.innerHTML = S.stops.map((st, i) => `<div class="row stop"><i class="dot n" style="background:${legColour(i, t)}">${i + 1}</i><span class="nm">${esc(st.name)}</span><button data-rm="${i}" class="rm" aria-label="Remove stop">&#10005;</button></div>`).join('') +
+    (S.addingStop ? '<div class="row from"><i class="dot"></i><input id="dirStopIn" placeholder="Add a stop" autocomplete="off" spellcheck="false"><ul id="dirStopRes" class="dres"></ul></div>' : '');
+  $('dirAddStop').hidden = !S.dest || S.addingStop;
+  if (S.addingStop) {
+    attachPlaceBox($('dirStopIn'), $('dirStopRes'), false, r => { remember(r.name, r.ll); addStop(r.ll, r.name); });
+    $('dirStopIn').addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.id !== 'dirStopIn') cancelAddStop(); }, 250));
+  }
+}
+if (PC) {
+  $('dirStops').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) removeStop(+b.dataset.rm); });
+  $('dirAddStop').onclick = beginAddStop;
+}
 $('dirSwap').onclick = () => {
   if (!S.dest) return;
   const oldFrom = S.from || (S.pos ? { ll: S.pos, name: 'Your location' } : null);
   const to = S.dest; if (!oldFrom) return;
   S.from = { ll: to.ll, name: to.name }; fromMarker.setLngLat(to.ll).addTo(map);
-  setDest(oldFrom.ll, oldFrom.name);
+  S.stops.reverse(); setDest(oldFrom.ll, oldFrom.name, true);
 };
 
 
@@ -924,7 +1025,8 @@ function clearRoute() {
   S.navActive = false; S.alts = null; document.body.classList.remove('preview');
   if (S.dest) window.viFx?.('clear');
   if (S.camMode === 'heading') setCamMode('north');
-  S.dest = null; S.route = null; wpMarker.remove(); wpMini.remove(); drawRoute();
+  S.dest = null; S.route = null; S.stops = []; S.addingStop = false; document.body.classList.remove('addStop');
+  wpMarker.remove(); wpMini.remove(); drawRoute(); renderStops();
   $('search').value = '';
 }
 
@@ -934,7 +1036,7 @@ function stepText(st) {
   const dir = mod.includes('left') ? 'left' : mod.includes('right') ? 'right' : mod === 'uturn' ? 'uturn' : 'straight';
   let txt;
   switch (m.type) {
-    case 'arrive': return { arrow: 'flag', txt: 'Arrive at ' + S.dest.name };
+    case 'arrive': return { arrow: 'flag', txt: 'Arrive at ' + ((st.leg != null && S.stops[st.leg]) ? S.stops[st.leg].name : S.dest.name) };
     case 'depart': txt = 'Head ' + (road ? 'along ' + road : 'off'); break;
     case 'roundabout': case 'rotary': case 'exit roundabout':
       return { arrow: 'round', txt: `Roundabout, take exit ${m.exit || 1}${road ? ' onto ' + road : ''}` };
@@ -952,6 +1054,10 @@ function stepText(st) {
 
 function progress() {
   const R = S.route; if (!R || !S.pos) return;
+  if (S.navActive && S.stops.length && haversine(S.pos, S.stops[0].ll) < 35) {
+    const st = S.stops.shift(); toast('Stop reached: ' + st.name, 4000); window.viFx?.('waypoint');
+    renderStops(); S.lastReroute = Date.now(); route(); return;
+  }
   const pr = S.snap || projectOnRoute(S.pos);
   const best = pr.d, bestI = pr.i;
   // off route: two fixes in a row clearly away from the line -> reroute straight away
@@ -1194,22 +1300,29 @@ $('ctx').addEventListener('click', e => {
 });
 
 // ---------- blip dialog ----------
-let dlgType = 'star';
+let dlgType = 'star', dlgColour = null;
 function paintBlipChooser() {
   $('blipTypes').innerHTML = Object.entries(BLIP_TYPES).map(([k, v]) =>
-    `<button type="button" data-t="${k}">${blipSvg(k)}${esc(v.label)}</button>`).join('');
+    `<button type="button" data-t="${k}">${blipSvg(k, dlgColour)}${esc(v.label)}</button>`).join('');
+  const def = BLIP_TYPES[dlgType] || BLIP_TYPES.star, defC = document.body.dataset.ui === 'gta' ? def.gta : def.uk;
+  $('blipColours').innerHTML = `<button type="button" data-c="" class="def" title="Default colour" style="--c:${defC}"><span>Default</span></button>` +
+    BLIP_COLOURS.map(c => `<button type="button" data-c="${c}" title="${c}" style="--c:${c}"></button>`).join('');
   if (typeof paintTypes === 'function') paintTypes();
 }
 paintBlipChooser();
-$('blipTypes').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { dlgType = b.dataset.t; paintTypes(); } });
-function paintTypes() { $('blipTypes').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === dlgType)); }
+$('blipTypes').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { dlgType = b.dataset.t; paintBlipChooser(); } });
+$('blipColours').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) { dlgColour = b.dataset.c || null; paintBlipChooser(); } });
+function paintTypes() {
+  $('blipTypes').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === dlgType));
+  $('blipColours').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.c || null) === dlgColour));
+}
 function openDialog(blip, ll, preset) {
   S.editing = blip || { ll, name: preset?.name || '', type: preset?.type || 'star', id: Date.now() };
-  dlgType = S.editing.type;
+  dlgType = S.editing.type; dlgColour = S.editing.color || null;
   $('dlgTitle').textContent = blip ? 'Edit blip' : 'New blip';
   $('blipName').value = S.editing.name;
   $('blipDel').hidden = !blip;
-  paintTypes(); $('dlgBack').hidden = false;
+  paintBlipChooser(); $('dlgBack').hidden = false;
   setTimeout(() => $('blipName').focus(), 50);
 }
 function closeDialog() { $('dlgBack').hidden = true; S.editing = null; }
@@ -1220,6 +1333,7 @@ $('dlg').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('blipName').value.trim(); if (!name) return;
   const b = S.editing; b.name = name; b.type = dlgType;
+  if (dlgColour) b.color = dlgColour; else delete b.color;
   if (!S.blips.includes(b)) S.blips.push(b);
   saveBlips(); closeDialog(); toast('Blip saved');
 });
@@ -1276,7 +1390,7 @@ if (PC) {
   $('chips').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) chipSearch(+b.dataset.i); });
 }
 
-window.__vimap = { S, map, mini, onPos, PC, T, setDest, clearRoute, openDialog, setFollow, saveBlips, BLIP_TYPES, blipSvg,
+window.__vimap = { S, map, mini, onPos, PC, T, setDest, clearRoute, addStop, removeStop, beginAddStop, cancelAddStop, BLIP_COLOURS, openDialog, setFollow, saveBlips, BLIP_TYPES, blipSvg,
   doSearch, searchPlaces, hideResults, paintResults, setResults: r => { results = r; selIdx = -1; }, quickList, categorySearch, CHIPS, searchCentre,
   haversine, fmtDist, fmtTime, toast, esc, remember, getRecents: () => recents, OVERPASS, startNav, setProfile, modeTimes, setCamMode, fitRoute, openPicker };   // handy for debugging in the console
 })();

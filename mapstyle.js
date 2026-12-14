@@ -37,7 +37,7 @@ const THEMES = [
       trunk: '#fcd27a', trunkCase: '#d6a43a', motorway: '#f9b968', motorwayCase: '#cc8a2e',
       bld: ['#e9e6e0', '#e2ded6', '#d9d4ca', '#cfc9bd'], bldOpacity: 0.95,
       label: '#3c4043', halo: '#ffffff', roadLabel: '#5f6368', waterLabel: '#3f7fb0', boundary: '#9e9aa4',
-      route: '#1a73e8', routeCase: '#ffffff',
+      route: '#1a73e8', route2: '#0f9d8a', route3: '#9334e6', routeCase: '#ffffff',
       sky: { 'sky-color': '#b5daf7', 'horizon-color': '#f1f4f6', 'fog-color': '#f1f2f2',
         'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85, 'atmosphere-blend': 0.6 },
       light: '#ffffff'
@@ -53,7 +53,7 @@ const THEMES = [
       trunk: '#6b6f77', trunkCase: null, motorway: '#8a7445', motorwayCase: null,
       bld: ['#2a2d31', '#303338', '#373a40', '#40444a'], bldOpacity: 0.95,
       label: '#e3e5e8', halo: '#1d1f22', roadLabel: '#b6bac0', waterLabel: '#7fa7c7', boundary: '#6b6f77',
-      route: '#5b9cf6', routeCase: '#0b1f3a',
+      route: '#5b9cf6', route2: '#3fd0bd', route3: '#c58af9', routeCase: '#0b1f3a',
       sky: { 'sky-color': '#0b0d10', 'horizon-color': '#2a2e34', 'fog-color': '#1d1f22',
         'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.8, 'atmosphere-blend': 0.6 },
       light: '#ffffff'
@@ -72,7 +72,7 @@ const THEMES = [
       motorway: '#2f7fd0', motorwayCase: '#174f8c',
       bld: ['#e2ddd3', '#d6d0c4', '#c9c2b4', '#bdb5a6'], bldOpacity: 0.95,
       label: '#1b1b1b', halo: '#ffffff', roadLabel: '#2b2b2b', waterLabel: '#2f6f9e', boundary: '#8f7aa8',
-      route: '#7b2ff7', routeCase: '#ffffff',
+      route: '#7b2ff7', route2: '#00a86b', route3: '#e8710a', routeCase: '#ffffff',
       sky: { 'sky-color': '#a9d4f2', 'horizon-color': '#eef3f6', 'fog-color': '#eef0f0',
         'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85, 'atmosphere-blend': 0.6 },
       light: '#ffffff'
@@ -91,7 +91,7 @@ const THEMES = [
       motorway: '#b4b9d8', motorwayCase: null,
       bld: ['#5b6cb2', '#6274bb', '#6b7fc4', '#7489cf'], bldOpacity: 1,
       label: '#ffffff', halo: '#000000', roadLabel: '#ffffff', waterLabel: '#ffffff', boundary: '#8d92b6',
-      route: '#ff6fa8', routeCase: '#ffffff',
+      route: '#ff6fa8', route2: '#b48cff', route3: '#ffd84d', routeCase: '#ffffff',
       sky: { 'sky-color': '#0b0a26', 'horizon-color': '#3a3780', 'fog-color': '#26235e',
         'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.8, 'atmosphere-blend': 0.6 },
       light: '#ffffff'
@@ -110,7 +110,7 @@ const THEMES = [
       motorway: '#ffe58a', motorwayCase: '#8f9c7a',
       bld: ['#f2efe4', '#ebe6d8', '#e2dccb', '#d8d1be'], bldOpacity: 1,
       label: '#ffffff', halo: '#000000', roadLabel: '#ffffff', waterLabel: '#ffffff', boundary: '#6e7f63',
-      route: '#ff4f9a', routeCase: '#ffffff',
+      route: '#ff4f9a', route2: '#9d6bff', route3: '#f5b800', routeCase: '#ffffff',
       sky: { 'sky-color': '#6fbfec', 'horizon-color': '#f3f0dc', 'fog-color': '#e8eedb',
         'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85, 'atmosphere-blend': 0.6 },
       light: '#fffaf0'

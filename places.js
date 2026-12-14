@@ -25,7 +25,8 @@ const IC = {
   pin: 'M12 2a7 7 0 017 7c0 5-7 13-7 13S5 14 5 9a7 7 0 017-7zm0 4.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z',
   home: 'M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z',
   work: 'M9 3h6a2 2 0 012 2v2h3a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V9a2 2 0 012-2h3V5a2 2 0 012-2zm0 2v2h6V5z',
-  back: 'M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z'
+  back: 'M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z',
+  addStop: 'M12 2a7 7 0 017 7c0 1.2-.3 2.4-.8 3.6A6 6 0 0012 19.5c-.5.8-1 1.5-1.4 2C8.3 18.4 5 13.2 5 9a7 7 0 017-7zm0 4.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM18 14h2v3h3v2h-3v3h-2v-3h-3v-2h3z'
 };
 
 // ============ settings: Map Details ============
@@ -172,6 +173,7 @@ sheet.innerHTML = `<div class="grab"></div>
   <div id="psTags" class="ps-tags" hidden></div>
   <div class="ps-acts">
     <button id="psGo" class="ps-main">${svg(IC.dir)}<span></span></button>
+    <button id="psStop" class="ps-round" title="Add as a stop on your route" hidden>${svg(IC.addStop)}</button>
     <button id="psCall" class="ps-round" title="Call" hidden>${svg(IC.phone)}</button>
     <button id="psSave" class="ps-round" title="Save as a blip">${svg(IC.save)}</button>
     <button id="psShare" class="ps-round" title="Share">${svg(IC.share)}</button>
@@ -191,7 +193,8 @@ function open(p) {
   document.body.classList.add('placeOpen');
   $('psName').textContent = p.name || 'Dropped pin';
   $('psType').textContent = p.sub || '';
-  $('psGo').querySelector('span').textContent = PC ? 'Directions' : 'Get Directions';
+  $('psGo').querySelector('span').textContent = S.addingStop && S.dest ? 'Add stop' : PC ? 'Directions' : 'Get Directions';
+  $('psStop').hidden = !S.dest || S.addingStop;
   const d = distText(p.ll);
   $('psDist').hidden = !d; if (d) $('psDist').innerHTML = `<b>${esc(d)}</b><small>Distance</small>`;
   ['psHours', 'psPhotos', 'psWeek', 'psContact', 'psTags', 'psCall'].forEach(id => $(id).hidden = true);
@@ -334,7 +337,8 @@ function showPin(ll) {
   pinM.setLngLat(ll).addTo(map);
 }
 function hidePin() { pinM?.remove(); }
-$('psClose').onclick = () => { window.viFx?.('close'); close(); };
+$('psClose').onclick = () => { window.viFx?.('close'); close(); V.cancelAddStop(); };
+$('psStop').onclick = () => { const p = cur; if (!p) return; window.viFx?.('select'); close(); V.addStop(p.ll, p.name); };
 $('psGo').onclick = () => {
   const p = cur; if (!p) return; window.viFx?.('select');
   close(); V.setDest(p.ll, p.name);
@@ -700,7 +704,7 @@ function endSearch() {
 const back = document.createElement('button');
 back.id = 'searchBack'; back.type = 'button'; back.innerHTML = svg(IC.back); back.title = 'Back';
 $('search').before(back);
-back.onclick = () => { $('search').value = ''; V.hideResults(); $('search').blur(); endSearch(); };
+back.onclick = () => { $('search').value = ''; V.hideResults(); $('search').blur(); endSearch(); V.cancelAddStop(); };
 $('search').addEventListener('focus', startSearch);
 $('search').addEventListener('input', () => { if (!PC) document.body.classList.toggle('typing', $('search').value.trim().length >= 2); });
 // tapping the map closes the search sheet

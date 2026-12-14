@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=39" rel="stylesheet">
+<link href="style.css?v=40" rel="stylesheet">
 </head>
 <body class="drive" data-ui="uk">
 <div id="map"></div>
@@ -95,8 +95,9 @@
   <div class="dh"><h2>Directions</h2><button id="dirClose" class="x" aria-label="Close directions">&#10005;</button></div>
   <div class="dft">
     <div class="row from"><i class="dot a"></i><input id="dirFromIn" placeholder="Choose starting point, or right-click the map" autocomplete="off" spellcheck="false"><ul id="dirFromRes" class="dres"></ul></div>
+    <div id="dirStops"></div>
     <div class="row from"><i class="dot b"></i><input id="dirToIn" placeholder="Choose destination" autocomplete="off" spellcheck="false"><ul id="dirToRes" class="dres"></ul></div>
-    <div class="dbtns"><button id="dirSwap">&#8645; Swap</button><button id="dirMine">From my location</button></div>
+    <div class="dbtns"><button id="dirSwap">&#8645; Swap</button><button id="dirMine">From my location</button><button id="dirAddStop" hidden>+ Add stop</button></div>
     <div class="modeSeg" id="dirModes"></div>
     <div id="altListPc" class="altList"></div>
   </div>
@@ -118,6 +119,8 @@
     <h2 id="dlgTitle">New blip</h2>
     <input id="blipName" maxlength="40" placeholder="Name" required>
     <div id="blipTypes"></div>
+    <small class="dlgLabel">Colour</small>
+    <div id="blipColours"></div>
     <div class="row">
       <button type="button" id="blipDel" class="ghost" hidden>Delete</button>
       <span></span>
@@ -134,9 +137,9 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/pmtiles@3.2.1/dist/pmtiles.js"></script>
-<script src="mapstyle.js?v=39"></script>
-<script src="app.js?v=39"></script>
-<script src="gta.js?v=39"></script>
-<script src="places.js?v=39"></script>
+<script src="mapstyle.js?v=40"></script>
+<script src="app.js?v=40"></script>
+<script src="gta.js?v=40"></script>
+<script src="places.js?v=40"></script>
 </body>
 </html>
