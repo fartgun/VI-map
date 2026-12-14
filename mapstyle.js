@@ -155,10 +155,10 @@ function makeStyle(theme, mini) {
         id: 'poi-' + mz, type: 'symbol', source: 'omt', 'source-layer': 'poi', minzoom: mz,
         filter: ['all', ['>=', ['get', 'rank'], r0], ['<=', ['get', 'rank'], r1], ['has', 'name'],
           ['!', ['match', ['get', 'class'], POI_SKIP, true, false]]],
-        layout: { 'icon-image': ['concat', 'poi-', ['get', 'class'], ['case', ['==', ['get', 'class'], 'railway'], ['concat', '-', ['coalesce', ['get', 'subclass'], '']], '']],
-          'icon-size': 0.85, 'icon-anchor': 'bottom', 'text-field': txt, 'text-font': F,
+        layout: { 'icon-image': ['concat', 'poi-', ['get', 'class'], '-', ['coalesce', ['get', 'subclass'], '']],
+          'icon-size': theme.ui === 'uk' ? 0.9 : 0.85, 'icon-anchor': 'center', 'text-field': txt, 'text-font': F,
           'text-size': theme.upper ? 17 : 12, 'text-max-width': 8,
-          'text-variable-anchor': ['top', 'right', 'left', 'bottom'], 'text-radial-offset': 0.4, 'text-justify': 'auto',
+          'text-variable-anchor': ['top', 'right', 'left', 'bottom'], 'text-radial-offset': theme.ui === 'uk' ? 1.05 : 1.15, 'text-justify': 'auto',
           'text-optional': true, 'symbol-sort-key': ['get', 'rank'] },
         paint: halo
       })),
@@ -183,38 +183,88 @@ function makeStyle(theme, mini) {
   };
 }
 
-// ---------- images drawn at runtime (shields + POI badges) ----------
-const POI = {
-  food: 'M7 3v7a2 2 0 002 2v9h2V3h-1v6H9V3H8v6H7zM15 3c2 0 3 3 3 7h-2v11h-2V3z',
-  drink: 'M5 3h14l-6 8v7h3v3H8v-3h3v-7z',
-  bed: 'M2 6h2.5v7H21a1 1 0 011 1v6h-2.5v-2.5h-15V20H2zM6 9h5v3H6z',
-  bag: 'M5 8h14l-1.2 13H6.2zM8.5 8V6.5a3.5 3.5 0 017 0V8h-2V6.5a1.5 1.5 0 00-3 0V8z',
-  cart: 'M2 4h3.5l2.2 10h10.8l2.3-8H7.2l-.4-2H2zM9 17a2 2 0 110 4 2 2 0 010-4zM17 17a2 2 0 110 4 2 2 0 010-4z',
-  fuel: 'M4 3h9v18H4zM6 5v5h5V5zM14.5 7l1.5-1.5 4 4V18a2.5 2.5 0 01-5 0v-5h-1v-2h3v7a.5.5 0 001 0v-7.5z',
-  school: 'M12 4L1 9l11 5 9-4.1V16h2V9zM5 12.2V16c0 1.7 3.1 3 7 3s7-1.3 7-3v-3.8l-7 3.2z',
-  church: 'M10 2h4v5h5v4h-5v11h-4V11H5V7h5z',
-  hospital: 'M5 3h4.5v6.8h5V3H19v18h-4.5v-7.2h-5V21H5z',
-  bank: 'M14.5 3a5 5 0 00-5 5v3H7v2.5h2.5V18H6v3h13v-3h-6.5v-4.5H16V11h-3.5V8a2 2 0 013.5-1.3l2-2A5 5 0 0014.5 3z',
+// ---------- place icons ----------
+// Glyphs are 24x24, drawn filled (even-odd) so cut-outs stay crisp at small sizes.
+const GLYPH = {
+  food: 'M5 2h1.8v6.5h1.5V2h1.8v6.5h1.5V2h1.8v7.5a3.3 3.3 0 01-2.7 3.25V22H7.7v-9.25A3.3 3.3 0 015 9.5zM16 2c2.6 0 4 3.4 4 8v3h-1.5v9H16z',
+  burger: 'M3 10.5C3 6.4 7 4 12 4s9 2.4 9 6.5zM2.5 12.5h19V15h-19zM3.5 16.5h17A3.5 3.5 0 0117 20H7a3.5 3.5 0 01-3.5-3.5z',
+  coffee: 'M3 8h13v5a5 5 0 01-5 5H8a5 5 0 01-5-5zm13 1h1.5a3 3 0 010 6H16v-2h1.5a1 1 0 000-2H16zM3 19.5h14V22H3zM7 2l1.6 1.2-.8 2.3H6.2l.8-2.3zm4 0l1.6 1.2-.8 2.3h-1.6l.8-2.3z',
+  cocktail: 'M3 3h18l-7.5 9v7H17v2.5H7V19h3.5v-7zm4.4 2.2l2 2.3h5.2l2-2.3z',
+  pint: 'M5 2h11v3.5h2.2A2.8 2.8 0 0121 8.3v5.4a2.8 2.8 0 01-2.8 2.8H16V22H5zm11 5.8v6.4h2a.8.8 0 00.8-.8V8.6a.8.8 0 00-.8-.8z',
+  bread: 'M6.5 3h11A4.5 4.5 0 0120 11v10H4V11a4.5 4.5 0 012.5-8zM8 9v2h2V9zm3.5 0v2h2V9zM15 9v2h2V9z',
+  icecream: 'M6.5 9.8a5.5 5.5 0 0111 0zM5.8 11.6h12.4L12 23z',
+  bed: 'M2 5h2.8v7.5H21.2A.8.8 0 0122 13.3V20h-2.8v-2.5H4.8V20H2zM6.5 8.2h5.5v3.3H6.5z',
+  bag: 'M5 8h14l-1.2 13H6.2zM8.5 8V6.5a3.5 3.5 0 017 0V8h-2.2V6.5a1.3 1.3 0 00-2.6 0V8z',
+  tshirt: 'M8.5 3L2 6.3l2.2 5.2 3-1.3V21h9.6V10.2l3 1.3L22 6.3 15.5 3c-.6 1.6-2 2.6-3.5 2.6S9.1 4.6 8.5 3z',
+  shoe: 'M2 9h5.5c1 2 2.8 3 5 3.3l5.8 1c2.2.4 3.7 1.8 3.7 3.7V19H2z',
+  basket: 'M7.2 2.5L3.6 9H1.5v3.2h1.1l2 9.3h14.8l2-9.3h1.1V9h-2.1l-3.6-6.5-2 1.1L17.7 9H6.3l2.9-5.4zM7.5 13.5h2.2v5H7.5zm3.4 0h2.2v5h-2.2zm3.4 0h2.2v5h-2.2z',
+  fuel: 'M3.5 2.5h10v19h-10zm2.2 2.2v5.2h5.6V4.7zM15 6.5l1.6-1.6 4.4 4.4V18a3 3 0 01-6 0v-4.5h-.5v-2.3h2.8V18a.7.7 0 001.4 0v-7.8z',
+  scissors: 'M6.5 2.5a3.8 3.8 0 013.2 5.9L12.3 11 19 4.3h3.3L9.7 16.9a3.8 3.8 0 11-3.2-1.9 3.6 3.6 0 011.4.3l2.3-2.3-2.3-2.3A3.8 3.8 0 116.5 2.5zm0 2.4a1.4 1.4 0 100 2.8 1.4 1.4 0 000-2.8zm0 12.5a1.4 1.4 0 100 2.8 1.4 1.4 0 000-2.8zm7.6-4.1l8.2 8.2H19l-6.5-6.6z',
+  polish: 'M10 2h4v5.2h-4zM8.8 8.3h6.4v2.3a3 3 0 011.6 2.6V20a2 2 0 01-2 2H9.2a2 2 0 01-2-2v-6.8a3 3 0 011.6-2.6z',
+  pill: 'M14.8 3.7a5.2 5.2 0 017.4 7.4L11.1 22.2a5.2 5.2 0 01-7.4-7.4zm-3.3 6.7L6 15.9a2.6 2.6 0 003.7 3.7l5.5-5.5z',
+  cross: 'M8.8 2.5h6.4v6.3h6.3v6.4h-6.3v6.3H8.8v-6.3H2.5V8.8h6.3z',
+  tooth: 'M7 2.5c2 0 3 1 5 1s3-1 5-1c3 0 4.8 2.5 4.8 5.6 0 3-1.6 4.6-2.1 7.2S18.6 22 16.9 22c-2.1 0-2-5.3-4.9-5.3S9.2 22 7.1 22c-1.7 0-2.3-4.1-2.8-6.7S2.2 11.1 2.2 8.1C2.2 5 4 2.5 7 2.5z',
+  bank: 'M14.5 2.5a5 5 0 00-5 5V11H7v2.5h2.5V18H6v3.5h13V18h-6.5v-4.5H16V11h-3.5V7.5a2 2 0 013.5-1.3l2-2A5 5 0 0014.5 2.5z',
+  church: 'M10 1.5h4v5h5V11h-5v11.5h-4V11H5V6.5h5z',
+  school: 'M12 3L.5 8.5 12 14l9.3-4.4V16h2.2V8.5zM5 12.4V17c0 1.8 3.1 3.2 7 3.2s7-1.4 7-3.2v-4.6l-7 3.4z',
+  book: 'M2.5 4h7a3 3 0 012.5 1.3A3 3 0 0114.5 4h7v15.5h-7a2 2 0 00-2.5 1.7 2 2 0 00-2.5-1.7h-7zM4.7 6.2v11.1h4.8c.4 0 .8 0 1.2.2V7.4a1.2 1.2 0 00-1.2-1.2zm14.6 0h-4.8a1.2 1.2 0 00-1.2 1.2v10.1c.4-.2.8-.2 1.2-.2h4.8z',
+  bus: 'M5 2.5h14A2.5 2.5 0 0121.5 5v12a2 2 0 01-1.5 1.9V21.5h-3.2v-2.3H7.2v2.3H4V18.9A2 2 0 012.5 17V5A2.5 2.5 0 015 2.5zM5 5.5V11h14V5.5zm1.8 8a1.6 1.6 0 100 3.2 1.6 1.6 0 000-3.2zm10.4 0a1.6 1.6 0 100 3.2 1.6 1.6 0 000-3.2z',
   rail: 'M2 7.5L12 3l10 4.5-1 1.6L12 5 3 9.1zM2 10.5h20v2.2H8.6l11 3.9-.8 2.1L5.9 14.1v-1.4H2zM22 18.2v2.3H2v-2.2h13.4L4.5 14.4l.8-2.1 13 4.6v1.3z',
-  bus: 'M5 3h14a2 2 0 012 2v12a2 2 0 01-2 2v2h-3v-2H8v2H5v-2a2 2 0 01-2-2V5a2 2 0 012-2zm0 3v5h14V6zm1.5 8a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm11 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3z',
-  post: 'M2 5h20v14H2zm2 2v.5l8 5.5 8-5.5V7l-8 5.5z',
-  police: 'M12 2l9 3v6c0 5.5-3.8 9.7-9 11-5.2-1.3-9-5.5-9-11V5z',
-  hall: 'M12 2l10 5v2H2V7zM4 10h3v8H4zm6.5 0h3v8h-3zM17 10h3v8h-3zM2 19h20v3H2z',
-  scissors: 'M6 2a3.5 3.5 0 012.9 5.4L12 10.5l6.5-6.5H22L8.9 16.6A3.5 3.5 0 116 15a3.4 3.4 0 011.1.2l2.1-2.1-2.1-2.1A3.5 3.5 0 116 2zm0 2a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm0 13a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm8.6-4.2L22 20h-3.5l-5.6-5.5z',
-  car: 'M5 11l1.6-4.8A2 2 0 018.5 5h7a2 2 0 011.9 1.2L19 11a2 2 0 012 2v5h-2v2h-3v-2H8v2H5v-2H3v-5a2 2 0 012-2zm2.2 0h9.6l-1.2-4H8.4zM6.5 13a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm11 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3z',
-  dot: 'M12 6a6 6 0 110 12 6 6 0 010-12z',
-  star: 'M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 16.9 5.9 20.4l1.5-6.8L2.2 9l6.9-.7z'
+  plane: 'M21.5 16.5v-2.3L13.5 9V3.8a1.6 1.6 0 00-3.2 0V9l-8 5.2v2.3l8-2.5v5.2l-2.2 1.6v1.8l4-1.2 4 1.2v-1.8l-2.2-1.6V14z',
+  car: 'M5 11l1.6-4.8A2 2 0 018.5 5h7a2 2 0 011.9 1.2L19 11a2 2 0 012 2v5h-2v2.5h-3.2V18H8.2v2.5H5V18H3v-5a2 2 0 012-2zm2.2 0h9.6l-1.2-3.8H8.4zM6.8 12.8a1.6 1.6 0 100 3.2 1.6 1.6 0 000-3.2zm10.4 0a1.6 1.6 0 100 3.2 1.6 1.6 0 000-3.2z',
+  spanner: 'M21.6 6.3a5.8 5.8 0 01-7.9 6.6l-8 8a2.3 2.3 0 01-3.3-3.3l8-8a5.8 5.8 0 016.6-7.9l-3.5 3.5.5 3.1 3.1.5z',
+  post: 'M2 5h20v14H2zm2.3 2.3v.6l7.7 5.3 7.7-5.3v-.6L12 12.6z',
+  police: 'M12 1.5l9.5 3.2v6.4c0 5.8-4 10.2-9.5 11.4C6.5 21.3 2.5 16.9 2.5 11.1V4.7zm0 5l-1.4 3.2-3.4.3 2.6 2.3-.8 3.4L12 14l3 1.7-.8-3.4 2.6-2.3-3.4-.3z',
+  hall: 'M12 1.5l10.5 5.2v2.6h-21V6.7zM3.5 10.5h3.2v7.5H3.5zm6.9 0h3.2v7.5h-3.2zm6.9 0h3.2v7.5h-3.2zM1.5 19.2h21v3.3h-21z',
+  star: 'M12 1.8l3 6.4 7 .8-5.2 4.8 1.4 7-6.2-3.6-6.2 3.6 1.4-7L2 9l7-.8z',
+  film: 'M2.5 3.5h19v17h-19zm2.2 2.2v2.2h2.2V5.7zm0 4.4v2.2h2.2v-2.2zm0 4.4v2.2h2.2v-2.2zm12.4-8.8v2.2h2.2V5.7zm0 4.4v2.2h2.2v-2.2zm0 4.4v2.2h2.2v-2.2zM9.1 5.7v12.6h5.8V5.7z',
+  dumbbell: 'M.8 9.5h2.4V7.3h3.3v9.4H3.2v-2.2H.8zM7.8 5h3.3v14H7.8zm5.1 0h3.3v14h-3.3zm4.6 2.3h3.3v2.2h2.4v5h-2.4v2.2h-3.3zM11.1 10.7h1.8v2.6h-1.8z',
+  phone: 'M7 .8h10A2.2 2.2 0 0119.2 3v18a2.2 2.2 0 01-2.2 2.2H7A2.2 2.2 0 014.8 21V3A2.2 2.2 0 017 .8zm.2 3v13.8h9.6V3.8zm4.8 15.2a1.2 1.2 0 100 2.4 1.2 1.2 0 000-2.4z',
+  headphones: 'M12 2.5a9.5 9.5 0 00-9.5 9.5v7.5A2.5 2.5 0 005 22h3.5v-9H4.8V12a7.2 7.2 0 0114.4 0v1h-3.7v9H19a2.5 2.5 0 002.5-2.5V12A9.5 9.5 0 0012 2.5z',
+  heart: 'M12 21.5l-1.6-1.4C4.8 15.2 1.5 12.3 1.5 8.4 1.5 5.3 4 2.8 7.1 2.8c1.9 0 3.7.9 4.9 2.2 1.2-1.3 3-2.2 4.9-2.2 3.1 0 5.6 2.5 5.6 5.6 0 3.9-3.3 6.8-8.9 11.7z',
+  gift: 'M2.5 7.5h19v4.3h-19zm1 5.5h7.3v8.5H3.5zm9.7 0h7.3v8.5h-7.3zM10.8 7.5h2.4v4.3h-2.4zm1.2 0C10.7 4.5 7 2.6 5.6 4.3S6.9 7.5 12 7.5zm0 0c1.3-3 5-4.9 6.4-3.2S17.1 7.5 12 7.5z',
+  diamond: 'M6 3h12l4.5 6.3L12 21.8 1.5 9.3z',
+  laundry: 'M4 1.5h16v21H4zm2.2 5v13.8h11.6V6.5zM12 8.8a4.4 4.4 0 110 8.8 4.4 4.4 0 010-8.8zM6.5 2.8h2.2V5H6.5zm3.3 0H12V5H9.8z',
+  key: 'M7.5 7a5.5 5.5 0 015.2 3.7H22v3.6h-2v3h-3.3v-3h-4A5.5 5.5 0 117.5 7zm0 3.3a2.2 2.2 0 100 4.4 2.2 2.2 0 000-4.4z',
+  dot: 'M12 5.5a6.5 6.5 0 110 13 6.5 6.5 0 010-13z'
 };
-const POI_MAP = { restaurant: 'food', fast_food: 'food', cafe: 'food', bakery: 'food', ice_cream: 'food', bar: 'drink', beer: 'drink',
-  lodging: 'bed', campsite: 'bed', shop: 'bag', clothing_store: 'bag', shoe_shop: 'bag', jewelry: 'bag', gift: 'bag', books: 'bag',
-  furniture: 'bag', hardware: 'bag', florist: 'bag', butcher: 'cart', grocery: 'cart', alcohol_shop: 'cart', fuel: 'fuel',
-  school: 'school', college: 'school', kindergarten: 'school', library: 'school', place_of_worship: 'church',
-  hospital: 'hospital', doctors: 'hospital', dentist: 'hospital', pharmacy: 'hospital', veterinary: 'hospital',
-  bank: 'bank', railway: 'rail', bus: 'bus', attraction: 'star', museum: 'star', art_gallery: 'star', cinema: 'star', theatre: 'star',
-  hairdresser: 'scissors', post: 'post', police: 'police', fire_station: 'police', town_hall: 'hall', car: 'car', car_repair: 'car',
-  sports: 'star', stadium: 'star', swimming_pool: 'star', golf: 'star', playground: 'star', laundry: 'bag', mobile_phone: 'bag' };
+// which glyph for a place: subclass first (most shops are class "shop"), then class
+const BY_SUB = { clothes: 'tshirt', boutique: 'tshirt', fashion: 'tshirt', shoes: 'shoe', gift: 'gift', charity: 'heart', second_hand: 'heart',
+  mobile_phone: 'phone', electronics: 'headphones', computer: 'headphones', travel_agency: 'plane', beauty: 'polish', cosmetics: 'polish',
+  massage: 'polish', nails: 'polish', tanning: 'polish', hairdresser: 'scissors', barber: 'scissors', jewelry: 'diamond', bakery: 'bread',
+  supermarket: 'basket', convenience: 'basket', butcher: 'basket', greengrocer: 'basket', newsagent: 'book', books: 'book', stationery: 'book',
+  laundry: 'laundry', dry_cleaning: 'laundry', estate_agent: 'key', alcohol: 'pint', wine: 'pint', car: 'car', car_repair: 'spanner',
+  tyres: 'spanner', bicycle: 'spanner', fast_food: 'burger', ice_cream: 'icecream', cafe: 'coffee', pub: 'pint', bar: 'cocktail',
+  pharmacy: 'pill', chemist: 'pill', doctors: 'cross', hospital: 'cross', clinic: 'cross', dentist: 'tooth', optician: 'dot',
+  bus_station: 'bus', bus_stop: 'bus', station: 'rail', halt: 'rail', cinema: 'film', theatre: 'star', fitness_centre: 'dumbbell', gym: 'dumbbell',
+  post_office: 'post', police: 'police', townhall: 'hall', community_centre: 'hall', library: 'book', bank: 'bank', place_of_worship: 'church' };
+const BY_CLASS = { restaurant: 'food', fast_food: 'burger', cafe: 'coffee', bakery: 'bread', ice_cream: 'icecream', bar: 'cocktail', beer: 'pint',
+  lodging: 'bed', campsite: 'bed', shop: 'bag', clothing_store: 'tshirt', shoe_shop: 'shoe', jewelry: 'diamond', gift: 'gift', books: 'book',
+  furniture: 'bag', hardware: 'spanner', florist: 'gift', grocery: 'basket', butcher: 'basket', alcohol_shop: 'pint', fuel: 'fuel',
+  school: 'school', college: 'school', kindergarten: 'school', library: 'book', place_of_worship: 'church', hospital: 'cross', doctors: 'cross',
+  dentist: 'tooth', pharmacy: 'pill', veterinary: 'cross', bank: 'bank', railway: 'rail', bus: 'bus', attraction: 'star', museum: 'star',
+  art_gallery: 'star', cinema: 'film', theatre: 'star', hairdresser: 'scissors', post: 'post', police: 'police', fire_station: 'police',
+  town_hall: 'hall', car: 'car', car_repair: 'spanner', sports: 'dumbbell', fitness: 'dumbbell', stadium: 'star', swimming_pool: 'dumbbell',
+  golf: 'star', playground: 'star', laundry: 'laundry', mobile_phone: 'phone', aerialway: 'star', ferry_terminal: 'plane', airport: 'plane' };
+// [GTA pastel badge, UK solid circle]
+const TINT = {
+  food: ['#9ec5ff', '#e8710a'], burger: ['#9ec5ff', '#e8710a'], coffee: ['#c9b2ff', '#e8710a'], bread: ['#ffe27a', '#e8710a'], icecream: ['#ffc2dc', '#e8710a'],
+  cocktail: ['#ffffff', '#e8710a'], pint: ['#ffe27a', '#e8710a'], bed: ['#86e0a3', '#d6336c'],
+  bag: ['#ffffff', '#1a73e8'], tshirt: ['#ffffff', '#1a73e8'], shoe: ['#ffffff', '#1a73e8'], basket: ['#ffffff', '#1a73e8'], gift: ['#ffe27a', '#1a73e8'],
+  heart: ['#ffb3c8', '#1a73e8'], phone: ['#86e0a3', '#1a73e8'], headphones: ['#ffe27a', '#1a73e8'], diamond: ['#86e0a3', '#1a73e8'],
+  laundry: ['#9ec5ff', '#1a73e8'], key: ['#ffe27a', '#1a73e8'],
+  scissors: ['#9ec5ff', '#a142f4'], polish: ['#d6b8ff', '#a142f4'],
+  pill: ['#d6b8ff', '#d93025'], cross: ['#ffb3c8', '#d93025'], tooth: ['#ffffff', '#d93025'],
+  bank: ['#86e0a3', '#188038'], fuel: ['#9ec5ff', '#5f6368'], car: ['#ffffff', '#5f6368'], spanner: ['#9ec5ff', '#5f6368'],
+  bus: ['#9ec5ff', '#1f78b4'], rail: ['#ff8a8a', '#e2363a'], plane: ['#9ec5ff', '#1f78b4'],
+  post: ['#ffe27a', '#5f6368'], police: ['#9ec5ff', '#1f4e9c'], hall: ['#86e0a3', '#5f6368'], book: ['#ffffff', '#7b5ea7'],
+  school: ['#ffe27a', '#7b5ea7'], church: ['#ffffff', '#5f6368'],
+  star: ['#ffe27a', '#12938d'], film: ['#ffe27a', '#12938d'], dumbbell: ['#9ec5ff', '#12938d'], dot: ['#ffffff', '#757575']
+};
+const OCTAGON = new Set(['bank', 'bag', 'basket', 'gift', 'phone', 'diamond']);
 
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function octagon(g, x, y, s) { const k = s * 0.3; g.beginPath(); g.moveTo(x + k, y); g.lineTo(x + s - k, y); g.lineTo(x + s, y + k); g.lineTo(x + s, y + s - k); g.lineTo(x + s - k, y + s); g.lineTo(x + k, y + s); g.lineTo(x, y + s - k); g.lineTo(x, y + k); g.closePath(); }
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
 
 function addShield(map, id, theme) {
@@ -232,21 +282,29 @@ function addShield(map, id, theme) {
   return true;
 }
 function addPoi(map, id, theme) {
-  const cls = id.replace(/^poi-/, '').split('-')[0];
-  if (cls === 'railway' && !/station|halt/.test(id)) { // non-station railway POIs: draw nothing
-    const [c, g] = canvas(2, 2); map.addImage(id, g.getImageData(0, 0, 2, 2)); return true;
+  // id = poi-<class>-<subclass>
+  const [, cls = '', sub = ''] = id.match(/^poi-([^-]*)-?(.*)$/) || [];
+  if (cls === 'railway' && !/station|halt/.test(sub)) { const [c, g] = canvas(2, 2); map.addImage(id, g.getImageData(0, 0, 2, 2)); return true; }
+  const key = BY_SUB[sub] || BY_CLASS[cls] || 'dot';
+  const [gtaBg, ukBg] = TINT[key] || TINT.dot;
+  const R = 2, glyph = new Path2D(GLYPH[key]);
+  if (theme.ui === 'uk') {
+    // Google-style: solid colour circle, white ring, bold white glyph, little shadow
+    const S = 30 * R, [c, g] = canvas(S, S);
+    g.beginPath(); g.arc(S / 2, S / 2 + R, 13 * R, 0, 7); g.fillStyle = 'rgba(0,0,0,.28)'; g.fill();
+    g.beginPath(); g.arc(S / 2, S / 2, 13 * R, 0, 7); g.fillStyle = '#ffffff'; g.fill();
+    g.beginPath(); g.arc(S / 2, S / 2, 11.2 * R, 0, 7); g.fillStyle = ukBg; g.fill();
+    g.save(); g.translate(S / 2 - 7.5 * R, S / 2 - 7.5 * R); g.scale(15 / 24 * R, 15 / 24 * R); g.fillStyle = '#ffffff'; g.fill(glyph, 'evenodd'); g.restore();
+    map.addImage(id, g.getImageData(0, 0, S, S), { pixelRatio: R });
+  } else {
+    // GTA blip style: pastel badge, thick black outline, chunky black glyph
+    const S = 32 * R, [c, g] = canvas(S, S), o = 3 * R, w = S - 2 * o;
+    const shape = () => OCTAGON.has(key) ? octagon(g, o, o, w) : roundRect(g, o, o, w, w, 7 * R);
+    g.save(); g.translate(0, 1.5 * R); shape(); g.fillStyle = 'rgba(0,0,0,.45)'; g.fill(); g.restore();
+    shape(); g.fillStyle = gtaBg; g.fill(); g.lineWidth = 2.6 * R; g.strokeStyle = '#111111'; g.lineJoin = 'round'; g.stroke();
+    g.save(); g.translate(S / 2 - 8.5 * R, S / 2 - 8.5 * R); g.scale(17 / 24 * R, 17 / 24 * R); g.fillStyle = '#111111'; g.fill(glyph, 'evenodd'); g.restore();
+    map.addImage(id, g.getImageData(0, 0, S, S), { pixelRatio: R });
   }
-  const key = POI_MAP[cls] || 'dot';
-  const R = 2, W = 30 * R, H = 36 * R, [c, g] = canvas(W, H);
-  const uk = theme.ui === 'uk';
-  const bg = uk ? '#ffffff' : (key === 'bed' ? '#5fd3bd' : key === 'rail' ? '#e2363a' : '#ffe1e8');
-  const ink = uk ? (key === 'rail' ? '#e2363a' : key === 'hospital' ? '#1f5da8' : '#333333') : (key === 'rail' ? '#ffffff' : '#111111');
-  g.fillStyle = 'rgba(0,0,0,.35)'; roundRect(g, 3 * R, 3 * R, 25 * R, 25 * R, 6 * R); g.fill();
-  roundRect(g, 2 * R, 1 * R, 25 * R, 25 * R, 6 * R); g.fillStyle = bg; g.fill();
-  if (uk) { g.lineWidth = 1.5 * R; g.strokeStyle = '#333'; g.stroke(); }
-  g.beginPath(); g.moveTo(11 * R, 25.5 * R); g.lineTo(14.5 * R, 31 * R); g.lineTo(18 * R, 25.5 * R); g.fillStyle = bg; g.fill();
-  g.save(); g.translate(5.5 * R, 4.5 * R); g.scale(.75 * R, .75 * R); g.fillStyle = ink; g.fill(new Path2D(POI[key])); g.restore();
-  map.addImage(id, g.getImageData(0, 0, W, H), { pixelRatio: R });
   return true;
 }
 function addMissingImage(map, id, theme) {
