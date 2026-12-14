@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=9" rel="stylesheet">
+<link href="style.css?v=11" rel="stylesheet">
 </head>
 <body class="drive" data-ui="uk">
 <div id="map"></div>
@@ -46,9 +46,14 @@
 
 <button id="recentrePill" hidden>&#9650; Re-centre</button>
 
+<div id="fabsTop">
+  <button id="styleBtn" class="fab round" title="Map style (S)"><svg viewBox="0 0 24 24"><path d="M12 2l10 5-10 5L2 7zm-7.5 8.6L12 14.4l7.5-3.8L22 12l-10 5-10-5zm0 5L12 19.4l7.5-3.8L22 17l-10 5-10-5z" fill="currentColor"/></svg></button>
+  <button id="northBtn" class="fab round" title="Point north" hidden><svg viewBox="0 0 24 24" id="northNeedle"><path d="M12 2.5l4.2 9.5H7.8z" fill="#e53935"/><path d="M7.8 12h8.4L12 21.5z" fill="#e8e8e8"/></svg></button>
+</div>
+
 <div id="fabs">
+  <button id="viewBtn" class="fab" title="Driving view: map turns with you"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 8l-2.6 5.4L8 16l2.6-5.4z" fill="currentColor"/></svg></button>
   <button id="recenter" class="fab" title="Follow me (C)"><svg viewBox="0 0 24 24"><path d="M12 3l7 17-7-4-7 4z" fill="currentColor"/></svg></button>
-  <button id="styleBtn" class="fab" title="Map style (S)"><svg viewBox="0 0 24 24"><path d="M12 2l10 5-10 5L2 7zm-7.5 8.6L12 14.4l7.5-3.8L22 12l-10 5-10-5zm0 5L12 19.4l7.5-3.8L22 17l-10 5-10-5z" fill="currentColor"/></svg></button>
   <button id="installBtn" class="fab" title="Install app" hidden><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0l-4.5-4.5M12 14l4.5-4.5M4 17v3h16v-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   <button id="awake" class="fab" title="Screen stays on while open" hidden><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 100 16 8 8 0 000-16zm0 3v5l4 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
 </div>
@@ -99,7 +104,7 @@
 <div id="toast"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="mapstyle.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="mapstyle.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

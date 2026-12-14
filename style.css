@@ -202,8 +202,8 @@ html,body{height:100dvh;overscroll-behavior:none}
 /* ---------- phone layout ---------- */
 @media (max-width:700px), (pointer:coarse) and (max-width:1024px){
   /* search / trip bar at the bottom, in thumb reach */
-  #top{top:auto;bottom:calc(10px + var(--safe-b));align-items:flex-end}
-  #results{position:absolute;bottom:100%;left:0;right:0;margin:0 0 8px;max-height:52vh}
+  body.routing #top{top:auto;bottom:calc(10px + var(--safe-b));align-items:flex-end}
+  #results{max-height:52vh}
   #results li{padding:13px 14px}
   body.routing #searchWrap{display:none}
   body.routing #trip{display:flex;flex:1;align-items:center;gap:10px;height:56px;padding:0 6px 0 14px;border-radius:var(--radius);
@@ -222,14 +222,19 @@ html,body{height:100dvh;overscroll-behavior:none}
   #navInstr{font-size:22px}
   body[data-ui=gta] #navInstr{font-size:28px}
   /* buttons down the right edge, above the bottom bar */
-  #fabs{top:auto;right:10px;bottom:calc(80px + var(--safe-b))}
+  #fabs{top:auto;right:10px;bottom:calc(22px + var(--safe-b))}
+  body.routing #fabs{bottom:calc(80px + var(--safe-b))}
+  #fabsTop{top:calc(78px + var(--safe-t))}
+  body.routing #fabsTop{top:calc(118px + var(--safe-t))}
+  #recentrePill{bottom:calc(22px + var(--safe-b))}
+  body.routing #recentrePill{bottom:calc(84px + var(--safe-b))}
   .fab{width:54px;height:54px}
   .fab svg{width:26px;height:26px}
   body.pause #fabs{right:10px}
   /* main map is the radar on a phone */
   #radarBox{display:none}
   /* speed, limit and area bottom-left */
-  #hudRight{right:auto;left:10px;bottom:calc(80px + var(--safe-b));align-items:flex-start;max-width:calc(100% - 90px)}
+  #hudRight{right:auto;left:10px;bottom:calc(22px + var(--safe-b));align-items:flex-start;max-width:calc(100% - 90px)}
   #area{text-align:left}
   body[data-ui=gta] #areaName{font-size:26px}
   body[data-ui=gta] #areaSub{font-size:17px}
@@ -269,3 +274,17 @@ body.routing #trip{display:flex;flex:1;max-width:520px;align-items:center;gap:10
 body[data-ui=gta] #tripEta{font-size:27px;color:var(--accent)}
 body[data-ui=gta] #tripMeta{font-size:19px}
 @media (min-width:701px){ body.routing #nav{top:calc(76px + var(--safe-t))} #recentrePill{bottom:calc(24px + var(--safe-b))} }
+
+/* Google-style button stacks */
+#fabsTop{position:absolute;right:14px;top:calc(76px + var(--safe-t));z-index:4;display:flex;flex-direction:column;gap:12px}
+.fab.round{border-radius:50%}
+#fabsTop .fab{width:52px;height:52px}
+#northBtn svg{width:30px;height:30px;transition:none}
+#northBtn[hidden]{display:none}
+#viewBtn.on{background:var(--accent);color:var(--accentInk)}
+body.pause #fabsTop{display:none}
+body.picking #fabsTop{display:none}
+body.routing #hudRight{bottom:calc(80px + var(--safe-b))}
+@media (min-width:701px){ body.routing #fabsTop{top:calc(150px + var(--safe-t))} }
+.player.dot{width:84px;height:84px}
+@media (min-width:701px){ #fabs{bottom:auto} }

@@ -78,9 +78,16 @@ const ARROWS = {
   round: '<circle cx="16" cy="14" r="6" fill="none" stroke="#fff" stroke-width="3"/><path d="M16 20v8" stroke="#fff" stroke-width="3"/>'
 };
 const arrowSvg = k => `<svg viewBox="0 0 32 32">${ARROWS[k] || ARROWS.straight}</svg>`;
-const playerSvg = ui => ui === 'uk'
+let beamN = 0;
+const dotSvg = ui => {
+  const c = ui === 'uk' ? '#1f6fe0' : '#ff6fa8', id = 'bm' + (beamN++);
+  return `<svg viewBox="0 0 84 84"><defs><linearGradient id="${id}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${c}" stop-opacity=".75"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>` +
+    `<path d="M42 42L26 2h32z" fill="url(#${id})"/><circle cx="42" cy="42" r="10" fill="${c}" stroke="#fff" stroke-width="3.5"/></svg>`;
+};
+const arrowPlayerSvg = ui => ui === 'uk'
   ? '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#1f5da8" stroke="#fff" stroke-width="3"/><path d="M20 8l8 20-8-4.5-8 4.5z" fill="#fff"/></svg>'
   : '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#141414" stroke="#fff" stroke-width="2.5"/><path d="M20 8l8 20-8-4.5-8 4.5z" fill="#fff"/></svg>';
+const playerSvg = ui => S.camMode === 'heading' ? arrowPlayerSvg(ui) : dotSvg(ui);
 const wpSvg = c => `<svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="14" fill="${c}" stroke="#222" stroke-width="3"/><circle cx="17" cy="17" r="5" fill="#fff"/></svg>`;
 
 // ---------- state ----------
@@ -91,7 +98,7 @@ const S = {
   theme: store.get(LS_STYLE, null), snap: null, limitAt: null,
   dest: null, route: null, stepIdx: 0, lastReroute: 0, routing: false, offCount: 0,
   blips: store.get(LS_KEY, []),
-  ctxLngLat: null, ctxBlip: null, editing: null, camBusy: false, touching: false, zoomHold: 0, nextDist: null
+  camMode: 'north', ctxLngLat: null, ctxBlip: null, editing: null, camBusy: false, touching: false, zoomHold: 0, nextDist: null
 };
 
 // ---------- maps ----------
@@ -105,7 +112,7 @@ const map = new maplibregl.Map({
   style: makeViStyle(T(), false),
   center: saved?.c || DEFAULT_CENTER,
   zoom: saved?.z ?? 15.5,
-  pitch: 60, bearing: 0, maxPitch: 75,
+  pitch: 0, bearing: 0, maxPitch: 75,
   attributionControl: false
 });
 map.addControl(new maplibregl.AttributionControl({ compact: true }));
@@ -141,7 +148,7 @@ function setTheme(id) {
   const t = viTheme(id); S.theme = t.id;
   document.body.dataset.ui = t.ui;
   map.setStyle(makeViStyle(t, false)); mini.setStyle(makeViStyle(t, true));
-  playerEl.innerHTML = playerSvg(t.ui); $('radarPlayer').innerHTML = playerSvg(t.ui);
+  refreshPlayer();
   wpEl.innerHTML = wpSvg(t.c.route);
   if (S.route) progress();
 }
@@ -179,8 +186,9 @@ $('picker').addEventListener('touchend', e => {
 // ---------- markers ----------
 const playerEl = document.createElement('div');
 playerEl.className = 'player'; playerEl.innerHTML = playerSvg(T().ui);
+function refreshPlayer() { playerEl.innerHTML = playerSvg(T().ui); playerEl.classList.toggle('dot', S.camMode !== 'heading'); $('radarPlayer').innerHTML = arrowPlayerSvg(T().ui); }
 const player = new maplibregl.Marker({ element: playerEl, rotationAlignment: 'map', pitchAlignment: 'map' });
-$('radarPlayer').innerHTML = playerSvg(T().ui);
+refreshPlayer();
 
 const wpEl = document.createElement('div');
 wpEl.className = 'wpMark';
@@ -282,7 +290,7 @@ function frame(now) {
     // camera follows you, but never while a finger/mouse is on the map
     if (S.follow && !S.camBusy && !S.touching) {
       const cam = { center: gp };
-      if (S.mode === 'drive') {
+      if (isHeading()) {
         cam.bearing = S.dispHead;
         if (Date.now() > S.zoomHold) { const z = map.getZoom(); cam.zoom = z + (autoZoom() - z) * (1 - Math.exp(-dt / 1200)); }
       }
@@ -302,16 +310,25 @@ function autoZoom() {
   if (S.route && S.nextDist != null && S.nextDist < 300) z = Math.max(z, 17.3);
   return z;
 }
+function isHeading() { return S.mode === 'drive' && S.camMode === 'heading'; }
+// Google Maps style: open flat and north-up; the compass-mode button switches to the tilted, facing-forward view
+function setCamMode(m) {
+  S.camMode = m;
+  $('viewBtn').classList.toggle('on', m === 'heading');
+  refreshPlayer();
+  if (S.pos) { S.zoomHold = 0; setFollow(true); followCamera(false); }
+  else map.easeTo({ pitch: m === 'heading' ? 55 : 0, bearing: 0, duration: 600 });
+}
 function drivePadding() { return { top: Math.round(window.innerHeight * 0.42), bottom: 0, left: 0, right: 0 }; }
 function followCamera(instant) {
   if (!S.pos) return;
-  const drive = S.mode === 'drive';
+  const drive = isHeading();
   const target = S.disp || S.pos;
   S.camBusy = true;
   map.easeTo({
     center: target,
-    bearing: drive ? S.dispHead : map.getBearing(),
-    pitch: drive ? 55 : map.getPitch(),
+    bearing: drive ? S.dispHead : 0,
+    pitch: drive ? 55 : 0,
     zoom: drive ? autoZoom() : (instant || map.getZoom() < 13.5 ? 16.5 : map.getZoom()),
     padding: drive ? drivePadding() : { top: 0, bottom: 0, left: 0, right: 0 },
     duration: instant ? 0 : 800, essential: true
@@ -319,13 +336,13 @@ function followCamera(instant) {
   map.once('moveend', () => { S.camBusy = false; });
   if (instant) S.camBusy = false;
 }
-window.addEventListener('resize', () => { if (S.mode === 'drive' && S.follow) map.setPadding(drivePadding()); });
+window.addEventListener('resize', () => { if (isHeading() && S.follow) map.setPadding(drivePadding()); });
 
 // radar: rounded-rectangle minimap with a north marker riding the edge
 function syncMini() {
   const following = S.follow && S.disp;
   const c = following ? S.disp : map.getCenter().toArray();
-  const brg = S.mode === 'drive' ? (following ? S.dispHead : map.getBearing()) : 0;
+  const brg = isHeading() ? (following ? S.dispHead : map.getBearing()) : map.getBearing();
   mini.jumpTo({ center: c, bearing: brg, zoom: clamp(map.getZoom() - 1.4, 3, 16) });
   const r = $('radar'), W = r.clientWidth, H = r.clientHeight;
   const a = toRad(-brg), sx = Math.sin(a), cy = -Math.cos(a);
@@ -469,7 +486,7 @@ async function setDest(ll, name) {
     setFollow(false); clearPadding();
     const bb = S.route.coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(S.route.coords[0], S.route.coords[0]));
     map.fitBounds(bb, { padding: { top: 140, bottom: 130, left: 60, right: 60 }, pitch: 0, bearing: 0, duration: 1200, maxZoom: 16 });
-    setTimeout(() => { if (S.mode === 'drive' && S.route && !S.follow && !S.touching) { S.zoomHold = 0; setFollow(true); followCamera(false); } }, 2200);
+    setTimeout(() => { if (S.mode === 'drive' && S.route && !S.follow && !S.touching) setCamMode('heading'); }, 2200);
   }
 }
 let routeAbort;
@@ -502,9 +519,11 @@ function drawRoute() {
   $('radarDist').hidden = !S.route;
   $('trip').hidden = !S.route;
   document.body.classList.toggle('routing', !!S.route);
+  layoutButtons();
   renderWp();
 }
 function clearRoute() {
+  if (S.camMode === 'heading') setCamMode('north');
   S.dest = null; S.route = null; wpMarker.remove(); wpMini.remove(); drawRoute();
   $('search').value = '';
 }
@@ -642,6 +661,27 @@ function renderWp() {
   $('wpClear').onclick = clearRoute;
 }
 
+$('viewBtn').addEventListener('click', () => setCamMode(S.camMode === 'heading' ? 'north' : 'heading'));
+$('northBtn').addEventListener('click', () => {
+  if (S.camMode === 'heading') setCamMode('north');
+  else { S.camBusy = true; map.easeTo({ bearing: 0, pitch: 0, duration: 500 }); map.once('moveend', () => { S.camBusy = false; }); }
+});
+function syncCompass() {
+  const b = map.getBearing(), show = Math.abs(b) > 2 || map.getPitch() > 5;
+  $('northBtn').hidden = !show;
+  if (show) $('northNeedle').style.transform = `rotate(${-b}deg)`;
+}
+// keep the layers/compass buttons just below the turn card, whatever its height
+function layoutButtons() {
+  const n = $('nav'), ft = $('fabsTop'), fb = $('fabs');
+  ft.style.top = (!n.hidden && document.body.classList.contains('routing')) ? (n.getBoundingClientRect().bottom + 12) + 'px' : '';
+  // on wide screens the lower buttons stack under the layers/compass column
+  fb.style.top = innerWidth > 700 ? (ft.getBoundingClientRect().bottom + 12) + 'px' : '';
+}
+new ResizeObserver(layoutButtons).observe($('nav'));
+new ResizeObserver(layoutButtons).observe($('fabsTop'));
+addEventListener('resize', layoutButtons);
+map.on('rotate', syncCompass); map.on('pitch', syncCompass); map.on('load', syncCompass);
 $('recentrePill').addEventListener('click', () => { if (!S.pos) return; S.zoomHold = 0; setFollow(true); followCamera(false); });
 $('endTrip').addEventListener('click', () => { clearRoute(); toast('Route ended'); });
 
@@ -677,7 +717,7 @@ function setMode(m) {
     map.easeTo({ pitch: 0, bearing: 0, zoom: Math.min(map.getZoom(), 14), padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 700 });
     map.once('moveend', () => { S.camBusy = false; });
   } else if (S.pos) { setFollow(true); followCamera(false); }
-  else map.easeTo({ pitch: 60, duration: 700 });
+  else map.easeTo({ pitch: S.camMode === 'heading' ? 55 : 0, duration: 700 });
 }
 $('modeBtn').addEventListener('click', () => setMode(S.mode === 'pause' ? 'drive' : 'pause'));
 document.addEventListener('keydown', e => {
