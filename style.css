@@ -152,7 +152,7 @@ body.picking #top,body.picking #nav,body.picking #radarBox,body.picking #hudRigh
 /* markers */
 .player{width:44px;height:44px;pointer-events:none}
 .player svg{width:100%;height:100%;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
-.blip{width:28px;height:28px;cursor:pointer}
+.blip{width:36px;height:36px;cursor:pointer}
 .blip svg{display:block;width:100%;height:100%;transition:transform .15s}
 .blip:hover svg{transform:scale(1.2)}
 .wpMark{width:34px;height:34px}
@@ -175,7 +175,7 @@ body[data-ui=gta] #dlg{background:#121218}
 #blipTypes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
 #blipTypes button{aspect-ratio:1;border-radius:8px;border:2px solid transparent;background:var(--hl);cursor:pointer;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--ink)}
-#blipTypes button svg{width:28px;height:28px}
+#blipTypes button svg{width:34px;height:34px}
 #blipTypes button.on{border-color:var(--accent)}
 #dlg .row{display:flex;gap:8px;align-items:center}#dlg .row span{flex:1}
 #dlg button[type=submit]{height:44px;padding:0 18px;border-radius:8px;border:0;background:var(--accent);color:var(--accentInk);font:18px var(--font);cursor:pointer}

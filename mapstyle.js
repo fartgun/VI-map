@@ -226,7 +226,10 @@ const GLYPH = {
   diamond: 'M6 3h12l4.5 6.3L12 21.8 1.5 9.3z',
   laundry: 'M4 1.5h16v21H4zm2.2 5v13.8h11.6V6.5zM12 8.8a4.4 4.4 0 110 8.8 4.4 4.4 0 010-8.8zM6.5 2.8h2.2V5H6.5zm3.3 0H12V5H9.8z',
   key: 'M7.5 7a5.5 5.5 0 015.2 3.7H22v3.6h-2v3h-3.3v-3h-4A5.5 5.5 0 117.5 7zm0 3.3a2.2 2.2 0 100 4.4 2.2 2.2 0 000-4.4z',
-  dot: 'M12 5.5a6.5 6.5 0 110 13 6.5 6.5 0 010-13z'
+  dot: 'M12 5.5a6.5 6.5 0 110 13 6.5 6.5 0 010-13z',
+  home: 'M12 2.2l10.3 9-1.7 1.9-1.6-1.4V21.5h-5.6v-6.3h-2.8v6.3H5V11.7l-1.6 1.4-1.7-1.9z',
+  work: 'M8.3 2.5h7.4v3.3H21.5v15.7h-19V5.8h5.8zm2.3 2.1v1.2h2.8V4.6zM2.5 11.3h19v2.2h-19z',
+  person: 'M12 2.2a4.8 4.8 0 110 9.6 4.8 4.8 0 010-9.6zM2.8 22c0-5 4.1-8.2 9.2-8.2s9.2 3.2 9.2 8.2z'
 };
 // which glyph for a place: subclass first (most shops are class "shop"), then class
 const BY_SUB = { clothes: 'tshirt', boutique: 'tshirt', fashion: 'tshirt', shoes: 'shoe', gift: 'gift', charity: 'heart', second_hand: 'heart',
@@ -313,6 +316,7 @@ function addMissingImage(map, id, theme) {
 }
 
 window.VI_THEMES = THEMES;
+window.VI_GLYPH = GLYPH;
 window.viTheme = id => THEMES.find(t => t.id === id) || THEMES[0];
 window.makeViStyle = makeStyle;
 window.viAddMissingImage = addMissingImage;

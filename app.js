@@ -58,19 +58,29 @@ function distToSeg(p, a, b) {
 }
 
 // ---------- icons ----------
+// your blips: GTA blip badges in the VI styles, Google-style circles in UK Roads
 const BLIP_TYPES = {
-  home:  { label: 'Home',   color: '#3fbf5f', path: '<path d="M8 17l8-7 8 7v8h-5v-5h-6v5H8z" fill="#fff"/>' },
-  work:  { label: 'Work',   color: '#e8a03a', path: '<rect x="9" y="12" width="14" height="10" rx="1.5" fill="#fff"/><rect x="13" y="9" width="6" height="4" rx="1" fill="none" stroke="#fff" stroke-width="2"/>' },
-  food:  { label: 'Food',   color: '#e2453c', path: '<path d="M10 8v7a3 3 0 003 3v6h2V8h-1v7h-1V8h-1v7h-1V8zM19 8c2 0 3 3 3 6h-2v10h-2V8z" fill="#fff"/>' },
-  fuel:  { label: 'Fuel',   color: '#4a90d9', path: '<rect x="9" y="9" width="9" height="15" rx="1.5" fill="#fff"/><rect x="11" y="11" width="5" height="4" fill="#4a90d9"/><path d="M18 13l3 2v7a1.5 1.5 0 003 0v-9l-3-3" fill="none" stroke="#fff" stroke-width="1.8"/>' },
-  friend:{ label: 'Friend', color: '#3fb6d6', path: '<circle cx="16" cy="12" r="4" fill="#fff"/><path d="M9 24c0-4 3-6 7-6s7 2 7 6z" fill="#fff"/>' },
-  shop:  { label: 'Shop',   color: '#9b59d0', path: '<path d="M10 13h12l-1 11H11z" fill="#fff"/><path d="M13 13v-2a3 3 0 016 0v2" fill="none" stroke="#fff" stroke-width="2"/>' },
-  star:  { label: 'Star',   color: '#f2c230', path: '<path d="M16 8l2.4 5 5.4.6-4 3.7 1.1 5.4L16 20l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z" fill="#fff"/>' },
-  car:   { label: 'Car',    color: '#5b6b7d', path: '<path d="M9 19l2-5h10l2 5v4h-2v-1H11v1H9z" fill="#fff"/><circle cx="12" cy="20" r="1.2" fill="#5b6b7d"/><circle cx="20" cy="20" r="1.2" fill="#5b6b7d"/>' }
+  home:   { label: 'Home',   glyph: 'home',   gta: '#4a8dff', uk: '#1a73e8' },
+  work:   { label: 'Work',   glyph: 'work',   gta: '#ffd23f', uk: '#8d6e63' },
+  food:   { label: 'Food',   glyph: 'food',   gta: '#9ec5ff', uk: '#e8710a' },
+  fuel:   { label: 'Fuel',   glyph: 'fuel',   gta: '#9ec5ff', uk: '#5f6368' },
+  friend: { label: 'Friend', glyph: 'person', gta: '#5fd68a', uk: '#12938d' },
+  shop:   { label: 'Shop',   glyph: 'bag',    gta: '#ffffff', uk: '#3949ab', oct: true },
+  star:   { label: 'Star',   glyph: 'star',   gta: '#ffd23f', uk: '#f2a600' },
+  car:    { label: 'Car',    glyph: 'car',    gta: '#ffffff', uk: '#5f6368' }
 };
 const blipSvg = t => {
-  const b = BLIP_TYPES[t] || BLIP_TYPES.star;
-  return `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="${b.color}" stroke="#111" stroke-width="2"/>${b.path}</svg>`;
+  const b = BLIP_TYPES[t] || BLIP_TYPES.star, d = (window.VI_GLYPH || {})[b.glyph] || '';
+  if (document.body.dataset.ui === 'uk') {
+    return `<svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="14" fill="rgba(0,0,0,.28)"/><circle cx="16" cy="16" r="14" fill="#fff"/>` +
+      `<circle cx="16" cy="16" r="12" fill="${b.uk}"/><path d="${d}" fill="#fff" fill-rule="evenodd" transform="translate(6 6) scale(.833)"/></svg>`;
+  }
+  const shape = b.oct
+    ? '<path d="M11 3h10l8 8v10l-8 8H11l-8-8V11z" FILL/>'
+    : '<rect x="3" y="3" width="26" height="26" rx="7" FILL/>';
+  return `<svg viewBox="0 0 32 32"><g transform="translate(0 1.5)">${shape.replace('FILL', 'fill="rgba(0,0,0,.45)"')}</g>` +
+    shape.replace('FILL', `fill="${b.gta}" stroke="#111" stroke-width="2.6" stroke-linejoin="round"`) +
+    `<path d="${d}" fill="#111" fill-rule="evenodd" transform="translate(7.5 7.5) scale(.708)"/></svg>`;
 };
 const ARROWS = {
   straight: '<path d="M16 4l7 9h-5v15h-4V13H9z" fill="#fff"/>',
@@ -155,6 +165,7 @@ function setTheme(id) {
   map.setStyle(makeViStyle(t, false), { diff: false }); mini.setStyle(makeViStyle(t, true), { diff: false });
   refreshPlayer();
   wpEl.innerHTML = wpSvg(t.c.route);
+  renderBlips(); paintBlipChooser();
   if (S.route) progress();
 }
 
@@ -871,8 +882,12 @@ $('ctx').addEventListener('click', e => {
 
 // ---------- blip dialog ----------
 let dlgType = 'star';
-$('blipTypes').innerHTML = Object.entries(BLIP_TYPES).map(([k, v]) =>
-  `<button type="button" data-t="${k}">${blipSvg(k)}${esc(v.label)}</button>`).join('');
+function paintBlipChooser() {
+  $('blipTypes').innerHTML = Object.entries(BLIP_TYPES).map(([k, v]) =>
+    `<button type="button" data-t="${k}">${blipSvg(k)}${esc(v.label)}</button>`).join('');
+  if (typeof paintTypes === 'function') paintTypes();
+}
+paintBlipChooser();
 $('blipTypes').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { dlgType = b.dataset.t; paintTypes(); } });
 function paintTypes() { $('blipTypes').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === dlgType)); }
 function openDialog(blip, ll) {
