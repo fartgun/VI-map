@@ -210,6 +210,36 @@ async function checkHours(browser, origin) {
   return problems;
 }
 
+// Driving routes must default to main (numbered) roads when the fastest route is only a little
+// quicker down country lanes, and keep the lanes route as an alternative. Mocked only.
+async function checkMainRoads(browser, origin) {
+  const problems = [];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London' });
+  await mockNetwork(ctx, origin, new Set());
+  await ctx.addInitScript(() => { try { localStorage.setItem('vimap.family.v1', '"standard"'); } catch {} });
+  const a = [-3.4655, 53.2905], b = [-3.4075, 53.3375];
+  const step = (name, ref, dist, type = 'turn') => ({ name, ref, distance: dist, duration: dist / 15, maneuver: { type, modifier: 'left', location: a }, geometry: { type: 'LineString', coordinates: [a, b] } });
+  const rt = (dur, steps) => ({ duration: dur, distance: steps.reduce((d, x) => d + x.distance, 0), geometry: { type: 'LineString', coordinates: [a, b] }, legs: [{ duration: dur, distance: 0, steps }] });
+  const lanes = rt(600, [step('High Street', undefined, 200, 'depart'), step('Ffordd Gefn', undefined, 4000), step('Lôn Fach', undefined, 2500), step('Meliden Road', 'A547', 1000), step('', undefined, 0, 'arrive')]);
+  const main = rt(690, [step('High Street', undefined, 200, 'depart'), step('Dyserth Road', 'A5151', 5000), step('Meliden Road', 'A547', 3500), step('', undefined, 0, 'arrive')]);
+  await ctx.route(/routing\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+    body: JSON.stringify({ code: 'Ok', routes: [lanes, main] }) }));
+  const page = await ctx.newPage();
+  page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
+  await page.goto(origin + '/index.html', { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__vimap?.map?.loaded(), null, { timeout: 20000 }).catch(() => {});
+  const got = await page.evaluate(async ([a, b]) => {
+    const v = window.__vimap; v.S.from = { ll: a, name: 'Start' };
+    await v.setDest(b, 'Test end');
+    return { n: v.S.alts?.length, refs: v.S.route?.steps.map(s => s.ref).filter(Boolean), chips: document.getElementById('altListPc')?.textContent || '' };
+  }, [a, b]);
+  if (got.n !== 2) problems.push(`expected 2 route options, got ${got.n}`);
+  if (!got.refs?.includes('A5151')) problems.push(`default route is not the main-road one (refs: ${got.refs})`);
+  if (!/main roads/.test(got.chips)) problems.push(`route chips don't label the main-road route (got "${got.chips}")`);
+  await ctx.close();
+  return problems;
+}
+
 // Every font folder needs all 256 glyph ranges, or MapLibre drops whole tiles.
 async function checkFonts() {
   const problems = [];
@@ -237,6 +267,9 @@ if (!LIVE) {
   let hp; try { hp = await checkHours(browser, origin); } catch (e) { hp = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(hp.length ? `FAIL  place hours\n      ${hp.join('\n      ')}` : 'ok    place hours (Overpass fallback, servers down)');
   failed += hp.length ? 1 : 0;
+  let mr; try { mr = await checkMainRoads(browser, origin); } catch (e) { mr = [`test crashed: ${e.message.split('\n')[0]}`]; }
+  console.log(mr.length ? `FAIL  main roads\n      ${mr.join('\n      ')}` : 'ok    main roads (default route sticks to A/B roads)');
+  failed += mr.length ? 1 : 0;
 }
 for (const dev of DEVICES) for (const style of STYLES) {
   let r;

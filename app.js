@@ -897,7 +897,7 @@ async function route() {
     // tell the router which way we're facing so it doesn't send us into a U-turn
     const moving = !PC && S.navActive && S.profile !== 'foot' && S.speed > 2;
     const brg = moving ? `&bearings=${Math.round(S.heading)},60` + ';'.repeat(S.stops.length + 1) : '';
-    const alts = !S.navActive && !S.stops.length ? '&alternatives=3' : '';   // the router only gives alternatives for a single leg
+    const alts = !S.stops.length ? '&alternatives=3' : '';   // the router only gives alternatives for a single leg; reroutes ask too so we can pick the main-road one
     const pts = [origin, ...S.stops.map(s => s.ll), S.dest.ll].map(p => `${p[0]},${p[1]}`).join(';');
     const url = `${ROUTERS[S.profile]}${pts}?overview=full&geometries=geojson&steps=true${alts}${brg}`;
     const r = await fetch(url, { signal: routeAbort.signal }); const j = await r.json();
@@ -905,13 +905,32 @@ async function route() {
     const mk = rt => ({ coords: rt.geometry.coordinates, dist: rt.distance, dur: rt.duration,
       steps: rt.legs.flatMap((l, li) => l.steps.map(st => Object.assign(st, { leg: li }))),
       legs: rt.legs.map(l => ({ dur: l.duration, dist: l.distance, coords: l.steps.flatMap((st, k) => (st.geometry?.coordinates || []).slice(k ? 1 : 0)) })) });
-    if (!S.navActive) { S.alts = j.routes.slice(0, 3).map(mk); S.altIdx = 0; } else S.alts = null;
-    S.route = S.alts ? S.alts[0] : mk(j.routes[0]);
+    const all = mainRoadsFirst(j.routes.slice(0, 3).map(mk));
+    if (!S.navActive) { S.alts = all; S.altIdx = 0; } else S.alts = null;
+    S.route = all[0];
     S.stepIdx = 0; S.offCount = 0; S.lastReroute = Date.now();
     drawRoute(); if (PC) renderDirections(); else progress();
     if (PC || !S.navActive) modeTimes();
   } catch (e) { if (e.name !== 'AbortError' || !S.route) toast('Routing server slow. Retrying...'); }
   finally { clearTimeout(tm); S.routing = false; }
+}
+// The router happily saves a minute down country lanes. Drivers would rather stay on the
+// numbered roads (A/B roads, motorways), so the default is the route with the least distance
+// on unnumbered roads, as long as it isn't much slower. The others stay as alternatives.
+const LANE_COST = 0.05;   // seconds added per metre of unnumbered road when ranking (about 50 s a km)
+function minorDist(r) {
+  // skip the first and last steps: getting out of and into the street at each end is the same on every route
+  return r.steps.slice(1, -1).reduce((d, st) => d + (st.ref || /roundabout|rotary/.test(st.maneuver?.type) ? 0 : st.distance), 0);
+}
+function mainRoadsFirst(rs) {
+  if (rs.length < 2 || S.profile !== 'car') return rs;
+  const fastest = Math.min(...rs.map(r => r.dur));
+  rs.forEach(r => { r.lanes = minorDist(r); });
+  const ok = rs.filter(r => r.dur <= fastest * 1.25 + 60);   // never default to anything much slower
+  const best = ok.reduce((a, b) => (b.dur + b.lanes * LANE_COST < a.dur + a.lanes * LANE_COST ? b : a));
+  const leastLanes = Math.min(...rs.map(r => r.lanes));
+  rs.forEach(r => { r.main = rs.length > 1 && r.lanes === leastLanes && r.lanes < Math.max(...rs.map(x => x.lanes)) - 500; });
+  return [best, ...rs.filter(r => r !== best)];
 }
 function routeData() {
   if (!S.route) return { type: 'FeatureCollection', features: [] };
@@ -934,7 +953,7 @@ function paintAlts() {
   const a = S.alts || [];
   box.hidden = a.length < 2 || S.navActive || !S.route;
   const best = Math.min(...a.map(r => r.dur));
-  box.innerHTML = a.map((r, i) => `<button data-alt="${i}" class="${i === S.altIdx ? 'on' : ''}"><b>${esc(fmtTime(r.dur))}</b><small>${esc(fmtDist(r.dist))}${r.dur === best ? ' · fastest' : ' · +' + esc(fmtTime(r.dur - best))}</small></button>`).join('');
+  box.innerHTML = a.map((r, i) => `<button data-alt="${i}" class="${i === S.altIdx ? 'on' : ''}"><b>${esc(fmtTime(r.dur))}</b><small>${esc(fmtDist(r.dist))}${r.dur === best ? ' · fastest' : ' · +' + esc(fmtTime(r.dur - best))}${r.main ? ' · main roads' : ''}</small></button>`).join('');
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-alt]'); if (b) pickAlt(+b.dataset.alt); });
 function drawRoute() {

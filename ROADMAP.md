@@ -29,6 +29,7 @@ PC:
 - Rotation feels calm
 
 ## Later
+- Second routing engine (FOSSGIS Valhalla, `format=osrm`) for more alternatives if OSRM still only offers lanes on some trips
 - Live traffic layer (needs a paid traffic feed, e.g. TomTom or HERE)
 - Android Auto and Apple CarPlay (native app + Google/Apple navigation approval)
 - More map styles: countries (France, USA, Germany) and more game-inspired styles
@@ -37,6 +38,7 @@ PC:
 - Optional: rename the GitHub repo to `wrapt` (Griffin does this in GitHub Settings; Pages URL becomes fartgun.github.io/wrapt/)
 
 ## Done
+- Driving routes prefer main (A/B) roads over country lanes unless the main road is much slower; the lanes route stays as an alternative (labelled in the route chips). Reroutes while driving pick the same way. Needs a real drive check (Rhuddlan to Prestatyn).
 - Extra stops on routes (colour per leg, blending between the style's two route colours), GTA VI pink waypoint, blip colour picker, cyan GTA VI Home
 - README rewritten for Wrapt; smoke test (`tests/smoke.mjs`, phone + PC in every style) runs on GitHub after each push
 - Rename to Wrapt + new icon, app-feel tweaks, CLAUDE.md
