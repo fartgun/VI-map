@@ -932,8 +932,8 @@ function syncCompass() {
 function layoutButtons() {
   const n = $('nav'), ft = $('fabsTop'), fb = $('fabs');
   ft.style.top = (!n.hidden && document.body.classList.contains('routing')) ? (n.getBoundingClientRect().bottom + 12) + 'px' : '';
-  // on wide screens the lower buttons stack under the layers/compass column
-  fb.style.top = innerWidth > 700 ? (ft.getBoundingClientRect().bottom + 12) + 'px' : '';
+  // PC has its own fixed layout; other wide screens stack the lower buttons under the compass column
+  fb.style.top = (!PC && innerWidth > 700) ? (ft.getBoundingClientRect().bottom + 12) + 'px' : '';
 }
 new ResizeObserver(layoutButtons).observe($('nav'));
 new ResizeObserver(layoutButtons).observe($('fabsTop'));
@@ -1086,5 +1086,44 @@ renderBlips(); renderWp(); areaLookup(); paintModeSegs();
 if (firstRun) openPicker();
 if (location.protocol === 'file:') toast('Open with start.bat for GPS to work', 5000);
 else if (!isSecureContext) toast('Live location needs HTTPS. See README.', 5000);
+// ---------- PC: Google-style controls + category chips ----------
+if (PC) {
+  $('modeBtn').innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 6h18v2.2H3zm0 5h18v2.2H3zm0 5h18v2.2H3z" fill="currentColor"/></svg>';
+  $('modeBtn').title = 'Menu: blips, map mode, sounds (M)';
+  $('zoomIn').onclick = () => map.zoomIn(); $('zoomOut').onclick = () => map.zoomOut();
+  $('dirBtn').onclick = () => { openDirections(); renderDirections(); setTimeout(() => $(S.dest ? 'dirFromIn' : 'dirToIn').focus(), 50); };
+  const CHIPS = [
+    ['Restaurants', 'food', f => ['restaurant', 'fast_food'].includes(f.class)],
+    ['Cafes', 'coffee', f => f.class === 'cafe'],
+    ['Pubs & bars', 'pint', f => ['bar', 'beer'].includes(f.class)],
+    ['Hotels', 'bed', f => ['lodging', 'campsite'].includes(f.class)],
+    ['Petrol', 'fuel', f => f.class === 'fuel'],
+    ['Supermarkets', 'basket', f => f.class === 'grocery' || ['supermarket', 'convenience'].includes(f.subclass)],
+    ['Chemists', 'pill', f => f.class === 'pharmacy' || f.subclass === 'chemist'],
+    ['Things to do', 'star', f => ['attraction', 'museum', 'cinema', 'theatre', 'art_gallery', 'zoo', 'stadium', 'swimming_pool', 'sports'].includes(f.class)],
+    ['Banks & ATMs', 'bank', f => ['bank', 'atm'].includes(f.class)]
+  ];
+  const G = window.VI_GLYPH || {};
+  $('chips').innerHTML = CHIPS.map(([n, g], i) => `<button data-i="${i}"><svg viewBox="0 0 24 24"><path d="${G[g] || ''}" fill="currentColor" fill-rule="evenodd"/></svg>${n}</button>`).join('');
+  async function chipSearch(i) {
+    const [name, , test] = CHIPS[i];
+    document.querySelectorAll('#chips button').forEach(b => b.classList.toggle('on', +b.dataset.i === i));
+    window.viFx?.('select');
+    if (map.getZoom() < 14.5) { map.easeTo({ zoom: 15, duration: 600 }); await new Promise(r => map.once('idle', r)); }
+    const b = map.getBounds(), c = map.getCenter().toArray(), seen = new Set(), list = [];
+    for (const f of map.querySourceFeatures('omt', { sourceLayer: 'poi' })) {
+      const p = f.properties; if (!p.name || f.geometry.type !== 'Point' || !test(p)) continue;
+      const ll = f.geometry.coordinates; if (!b.contains(ll)) continue;
+      const k = p.name + ll.map(v => v.toFixed(4)); if (seen.has(k)) continue; seen.add(k);
+      list.push({ name: p.name, sub: (p.subclass || p.class).replace(/_/g, ' '), ll });
+    }
+    list.sort((a, b2) => haversine(c, a.ll) - haversine(c, b2.ll));
+    results = list.slice(0, 25); selIdx = -1;
+    if (!results.length) { $('results').innerHTML = `<li><small>No ${esc(name.toLowerCase())} in this area. Zoom out or move the map.</small></li>`; $('results').classList.add('show'); return; }
+    paintResults();
+  }
+  $('chips').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) chipSearch(+b.dataset.i); });
+}
+
 window.__vimap = { S, map, mini, onPos, PC, T, setDest, clearRoute, openDialog, setFollow };   // handy for debugging in the console
 })();

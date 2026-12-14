@@ -410,3 +410,43 @@ body[data-ui=std] #ctxTitle{font:600 16px Inter,sans-serif}
   background:var(--hl);color:var(--dim);vertical-align:2px}
 .rt.b{background:var(--accent);color:var(--accentInk)}
 .rt.m{background:#1a73e8;color:#fff}
+
+/* ---------- PC: Google Maps style layout ---------- */
+#dirBtn{display:none}
+body.pc #top{left:12px;top:12px;right:auto;width:400px;gap:0;background:var(--panel);border-radius:14px;box-shadow:var(--shadow);border:var(--bw) solid var(--line);
+  padding:4px;align-items:center;flex-wrap:wrap}
+body.pc #top .pill#modeBtn{height:46px;width:46px;min-width:46px;padding:0;box-shadow:none;border:0;background:transparent;display:grid;place-items:center}
+body.pc #searchWrap{flex:1;max-width:none}
+body.pc #search{box-shadow:none;border:0;background:transparent;height:46px;outline:none}
+body.pc #search:focus{outline:none}
+body.pc #dirBtn{display:grid;place-items:center;width:46px;height:46px;border:0;background:none;color:var(--accent);cursor:pointer;border-radius:50%}
+body.pc #dirBtn:hover,body.pc #top .pill#modeBtn:hover{background:var(--hl)}
+body.pc #dirBtn svg{width:26px;height:26px}
+body.pc #results{position:absolute;left:-50px;right:-50px;top:calc(100% + 6px);margin:0;border-radius:0 0 14px 14px;max-height:65vh;box-shadow:var(--shadow)}
+body.pc.dirs #top{width:400px}
+body.pc #dirPanel{top:74px;left:12px;width:400px}
+#chips{position:absolute;top:16px;left:426px;right:80px;z-index:5;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px}
+#chips::-webkit-scrollbar{display:none}
+#chips[hidden]{display:none}
+#chips button{flex:none;display:flex;align-items:center;gap:7px;height:38px;padding:0 14px;border-radius:19px;border:var(--bw) solid var(--line);background:var(--panel);color:var(--ink);
+  box-shadow:var(--shadow);cursor:pointer;font:15px var(--font);white-space:nowrap}
+body[data-ui=gta] #chips button{font-size:19px;letter-spacing:.03em}
+body[data-ui=std] #chips button{font:500 14px Inter,sans-serif}
+#chips button svg{width:17px;height:17px}
+#chips button.on{background:var(--accent);color:var(--accentInk)}
+body.pc.picking #chips{display:none}
+/* controls: compass, locate, zoom bottom-right; layers card bottom-left */
+body.pc #fabsTop{top:auto!important;right:14px;bottom:250px}
+body.pc #fabs{top:auto!important;bottom:30px;right:14px;gap:0;background:var(--panel);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;border:var(--bw) solid var(--line)}
+body.pc #fabs .fab{box-shadow:none;border:0;border-radius:0;width:44px;height:44px;font:24px/1 Inter,sans-serif}
+body.pc #fabs .fab+.fab{border-top:1px solid var(--line)}
+body.pc #fabs .fab[hidden]{display:none}
+body.pc #styleBtn{position:fixed;left:14px;bottom:28px;width:78px;height:78px;border-radius:14px;flex-direction:column;gap:4px;font:600 12px Inter,sans-serif}
+body.pc #styleBtn::after{content:'Layers'}
+body.pc #styleBtn svg{width:26px;height:26px}
+body.pc #hudRight{right:auto;left:106px;bottom:30px;align-items:flex-start}
+body.pc #area{text-align:left}
+body.pc.dirs #styleBtn,body.pc.dirs #hudRight{left:auto;right:76px}
+body.pc.dirs #styleBtn{right:14px;bottom:auto;top:66px;width:52px;height:52px}
+body.pc.dirs #styleBtn::after{content:none}
+body.pc.dirs #hudRight{right:76px;bottom:30px;align-items:flex-end}
