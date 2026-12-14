@@ -25,6 +25,7 @@ Owner: Griffin (Prestatyn, North Wales). Drives for Domino's, so phone navigatio
 - `fonts/` - hand-made SDF glyph PBFs (all 256 ranges must exist or MapLibre drops whole tiles). Generator: `tools/glyphs.py`.
 - `cams-gb.json` - all GB/Ireland speed cameras, refreshed weekly by `.github/workflows/cams.yml` (`tools/fetch_cams.py`).
 - `ROADMAP.md` - planned work.
+- `tests/` - Playwright smoke test (own `package.json`; `node_modules/` and `out/` are gitignored).
 
 ## Data sources (all free unless noted)
 - Map tiles: OpenFreeMap (`https://tiles.openfreemap.org/planet`, OpenMapTiles schema).
@@ -35,7 +36,8 @@ Owner: Griffin (Prestatyn, North Wales). Drives for Domino's, so phone navigatio
 - Google Places (optional, paid beyond free tier): user pastes a key in Settings; capped per day.
 
 ## Testing
-- Playwright harness lives outside the repo in the original session; recreate with mocked network if needed.
+- Smoke test: `tests/smoke.mjs` (run `cd tests && npm install && npx playwright install chromium && npm run smoke`). Loads phone + PC in all five style variants with outside servers mocked; checks JS/console errors, map loads, layout rules, PC never asks for location, all glyph ranges exist. `LIVE=1` uses the real network. Runs in GitHub Actions on every push (`.github/workflows/smoke.yml`). In Claude's cloud container set `CHROMIUM_PATH=/opt/pw-browsers/chromium`.
+- Add a check to the smoke test when adding a product rule that can break silently.
 - Always check: phone (390x844) and PC (1280x800), all three styles, no console errors.
 - Real-data checks on the live site after deploy.
 

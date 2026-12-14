@@ -422,7 +422,12 @@ setS.innerHTML = `<div class="grab"></div>
   <div class="det-rows phone-only">
     ${sw('setCamAlerts', 'Speed camera alerts', 'Warns you when driving towards a camera', (window.VI_GLYPH || {}).speedcam || '')}
     ${sw('setCamSound', 'Alert sound', 'Beep and vibrate with the warning', 'M3 9h4l5-4v14l-5-4H3zm13.5 3a4.5 4.5 0 00-2.5-4v8a4.5 4.5 0 002.5-4z')}
+    ${sw('setVoice', 'Spoken directions', 'Read out each turn while you drive', 'M12 2a3 3 0 013 3v6a3 3 0 01-6 0V5a3 3 0 013-3zm-7 9h2a5 5 0 0010 0h2a7 7 0 01-6 6.9V21h-2v-3.1A7 7 0 015 11z')}
     ${sw('setLimit', 'Speed limit sign', 'Show the limit for the road you are on', 'M12 2a10 10 0 110 20 10 10 0 010-20zm0 3a7 7 0 100 14 7 7 0 000-14z')}
+  </div>
+  <div class="set-g phone-only" id="setVoiceBox">
+    <label>Voice <select id="setVoiceName"></select></label>
+    <button type="button" class="btn ghost" id="setVoiceTest">Test voice</button>
   </div>
   <h4 class="set-h gta-only">Game style</h4>
   <div class="det-rows gta-only">
@@ -439,6 +444,9 @@ setS.innerHTML = `<div class="grab"></div>
 document.body.appendChild(setS);
 function paintSettings() {
   $('setCamAlerts').checked = !!D.camAlerts; $('setCamSound').checked = D.camSound !== false; $('setLimit').checked = D.limit !== false;
+  const vo = window.viVoice;
+  $('setVoice').checked = !!vo?.on; $('setVoiceBox').hidden = !vo?.supported;
+  if (vo) $('setVoiceName').innerHTML = '<option value="">Automatic (British English)</option>' + vo.list().map(v => `<option value="${esc(v.uri)}"${v.uri === vo.voice ? ' selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('');
   $('setCross').checked = D.crosshair !== false; $('setSound').checked = store.get('vimap.sound.v1', true) !== false;
   const g = window.viGoogle.cfg(); $('setGKey').value = g.key || ''; $('setGDaily').value = g.daily || 30;
   $('setGUse').textContent = g.key ? `Used today: ${window.viGoogle.usage().n} of ${g.daily || 30}` : '';
@@ -454,6 +462,9 @@ window.viSettings = openSettings;
 $('setClose').onclick = closeSettings;
 $('setCamAlerts').onchange = e => { D.camAlerts = e.target.checked; saveD(); };
 $('setCamSound').onchange = e => { D.camSound = e.target.checked; saveD(); };
+$('setVoice').onchange = e => { window.viVoice?.setOn(e.target.checked); if (e.target.checked) window.viVoice?.test(); };
+$('setVoiceName').onchange = e => window.viVoice?.setVoice(e.target.value);
+$('setVoiceTest').onclick = () => window.viVoice?.test();
 $('setLimit').onchange = e => { D.limit = e.target.checked; saveD(); applyDetails(); };
 $('setCross').onchange = e => { D.crosshair = e.target.checked; saveD(); };
 $('setSound').onchange = () => { $('soundBtn').click(); setTimeout(paintSettings, 0); };
@@ -635,7 +646,7 @@ setInterval(() => {
   camBox.innerHTML = `<i>${svg((window.VI_GLYPH || {}).speedcam || '')}</i><div><b>${best.c[3] ? 'Average speed camera' : 'Speed camera'}</b><small>${V.fmtDist(best.d)}${sp ? ' · ' + esc(sp) + ' limit' : ''}</small></div>`;
   camBox.hidden = false;
   const key = best.c.join(',');
-  if (key !== camWarned) { camWarned = key; if (D.camSound !== false) { beep(); try { navigator.vibrate?.([150, 80, 150]); } catch {} } }
+  if (key !== camWarned) { camWarned = key; if (D.camSound !== false) { beep(); try { navigator.vibrate?.([150, 80, 150]); } catch {} } if (S.navActive) setTimeout(() => window.viSay?.(`${best.c[3] ? 'Average speed camera' : 'Speed camera'} ahead${sp ? ', ' + String(sp).replace(/\D+$/, '') + ' limit' : ''}.`), 500); }
 }, 1000);
 
 // ============ voice search ============

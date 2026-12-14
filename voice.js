@@ -99,7 +99,7 @@ function tick() {
   }
   wasNav = true;
   const chained = after && st.maneuver.type !== 'arrive' && V.haversine(st.maneuver.location, after.maneuver.location) < z.chain ? after : null;
-  if (said < 2 && d <= z.near) { said = 2; say(st.maneuver.type === 'arrive' ? 'Your destination is ahead.' : phrase(st, chained, false), true); }
+  if (said < 2 && d <= z.near) { said = 2; say(st.maneuver.type === 'arrive' ? (st.leg < (S.route.legs?.length || 1) - 1 ? 'Your stop is ahead.' : 'Your destination is ahead.') : phrase(st, chained, false), true); }
   else if (said < 1 && d <= z.far && d > z.near * 1.6) { said = 1; say(phrase(st, chained, true, d)); }
 }
 setInterval(tick, 700);

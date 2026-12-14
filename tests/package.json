@@ -1,0 +1,13 @@
+{
+  "name": "wrapt-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "smoke": "node smoke.mjs"
+  },
+  "devDependencies": {
+    "maplibre-gl": "4.7.1",
+    "playwright": "^1.66.0",
+    "pmtiles": "3.2.1"
+  }
+}
