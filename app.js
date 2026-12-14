@@ -273,7 +273,7 @@ function paintPicker(apply = true) {
   const f = VI_FAMILIES[pkIdx];
   $('pkCat').textContent = f.cat;
   $('pkName').textContent = f.name; $('pkName').className = 'f-' + f.ui;
-  $('pkMode').innerHTML = modeSegHtml(f, pkModes[f.id] || 'auto'); $('pkMode').hidden = !f.variants;
+  $('pkMode').innerHTML = modeSegHtml(f, pkModes[f.id] || 'auto'); $('pkMode').hidden = false; $('pkMode').style.visibility = f.variants ? 'visible' : 'hidden';   // keeps its space so nothing jumps
   $('pkDots').innerHTML = VI_FAMILIES.map((_, i) => `<i class="${i === pkIdx ? 'on' : ''}"></i>`).join('');
   const id = resolveTheme(f.id, pkModes[f.id] || 'auto');
   if (apply && id !== S.theme) { setTheme(id); window.viFx?.('select'); }

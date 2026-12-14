@@ -30,10 +30,10 @@ const IC = {
 
 // ============ settings: Map Details ============
 const LS_D = 'vimap.details.v1';
-const D = Object.assign({ crosshair: true, places: true, b3d: true, transit: false, bike: false, parking: false, saved: true, lights: false, limit: true, cams: true }, store.get(LS_D, {}));
+const D = Object.assign({ crosshair: true, places: true, b3d: true, transit: false, bike: false, parking: false, saved: true, lights: false, limit: true, cams: true, camAlerts: true, camSound: true }, store.get(LS_D, {}));
 window.viDetails = D;
 // speed camera state (declared early: the map layer code below uses it on load)
-const LS_CAM = 'vimap.cams.v2', CELL = 0.5, CAM_DAYS = 14;
+const LS_CAM = 'vimap.cams.v3', CELL = 0.5, CAM_DAYS = 14;
 let camStore = store.get(LS_CAM, {});
 const camLoading = new Set();
 let camT;
@@ -378,23 +378,18 @@ const TILES = [
   ['lights', 'Traffic Lights', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><path d="M34 0v64M0 40h64" stroke="#9aa3b2" stroke-width="6"/><rect x="12" y="8" width="16" height="40" rx="8" fill="#e8eefc" stroke="#111" stroke-width="2.5"/><circle cx="20" cy="17" r="4.5" fill="#ef4040"/><circle cx="20" cy="28" r="4.5" fill="#f5c623"/><circle cx="20" cy="39" r="4.5" fill="#3cd86a"/></svg>`],
   ['cams', 'Speed Cameras', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><path d="M0 48h64" stroke="#9aa3b2" stroke-width="6"/><path d="M30 30v18" stroke="#e8eefc" stroke-width="4"/><rect x="10" y="12" width="32" height="20" rx="3" fill="#e8eefc" stroke="#111" stroke-width="2.5"/><circle cx="20" cy="22" r="5" fill="#111"/><path d="M43 16l11-5v22l-11-5z" fill="#e8eefc" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/><rect x="14" y="6" width="12" height="6" rx="1.5" fill="#ff5a5a" stroke="#111" stroke-width="2"/></svg>`],
   ['saved', 'Saved Blips', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><path d="M36 0v64M36 30h28" stroke="#9aa3b2" stroke-width="6"/><path d="M12 10h18v26l-9-6-9 6z" fill="#e8eefc" stroke="#111" stroke-width="2.5"/><path d="M21 40l6 14h-12z" fill="#2f8cff"/></svg>`],
-  ['limit', 'Speed Limit', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><circle cx="32" cy="32" r="20" fill="#fff" stroke="#d4202a" stroke-width="6"/><text x="32" y="40" text-anchor="middle" font-family="Arial" font-weight="700" font-size="20" fill="#111">30</text></svg>`]
 ];
 const det = document.createElement('section');
 det.id = 'detailsSheet'; det.hidden = true;
 det.innerHTML = `<div class="grab"></div>
   <div class="ps-head"><div><h2>Map Details</h2></div><button class="ps-x" id="detClose" aria-label="Close">${svg(IC.x)}</button></div>
   <div class="det-grid">${TILES.map(([k, l, art]) => `<button class="det-tile" data-k="${k}"><span class="art">${art}</span><span class="lbl">${l}</span></button>`).join('')}</div>
-  <div class="det-rows">
-    <label class="det-row"><span class="ic">${svg('M12 2a10 10 0 110 20 10 10 0 010-20zm0 2.2a7.8 7.8 0 100 15.6 7.8 7.8 0 000-15.6zM11 1h2v5h-2zm0 17h2v5h-2zM1 11h5v2H1zm17 0h5v2h-5z')}</span><span class="t">Crosshair<small>Snap to places with a cursor</small></span><input type="checkbox" id="detCross"><i class="sw"></i></label>
-    <label class="det-row" id="detSoundRow"><span class="ic">${svg('M3 9h4l5-4v14l-5-4H3zm13.5 3a4.5 4.5 0 00-2.5-4v8a4.5 4.5 0 002.5-4zM14 3.2v2.1a7 7 0 010 13.4v2.1a9 9 0 000-17.6z')}</span><span class="t">Map sounds<small>Menu and cursor sound effects</small></span><input type="checkbox" id="detSound"><i class="sw"></i></label>
-  </div>
+  
 `;
 document.body.appendChild(det);
 function paintDetails() {
   det.querySelectorAll('.det-tile').forEach(b => b.classList.toggle('on', !!D[b.dataset.k]));
-  $('detCross').checked = !!D.crosshair;
-  $('detSound').checked = store.get('vimap.sound.v1', true) !== false;
+
 }
 function openDetails() {
   close(); V.hideResults(); endSearch();
@@ -412,8 +407,56 @@ det.addEventListener('click', e => {
   const t = e.target.closest('.det-tile'); if (!t) return;
   D[t.dataset.k] = !D[t.dataset.k]; saveD(); paintDetails(); applyDetails(); window.viFx?.('select');
 });
-$('detCross').onchange = e => { D.crosshair = e.target.checked; saveD(); window.viFx?.('select'); };
-$('detSound').onchange = () => { $('soundBtn').click(); setTimeout(paintDetails, 0); };
+
+// ============ Settings ============
+const sw = (id, label, sub, icon, cls = '') => `<label class="det-row ${cls}"><span class="ic">${svg(icon)}</span><span class="t">${label}<small>${sub}</small></span><input type="checkbox" id="${id}"><i class="sw"></i></label>`;
+const setS = document.createElement('section');
+setS.id = 'settingsSheet'; setS.hidden = true;
+setS.innerHTML = `<div class="grab"></div>
+  <div class="ps-head"><div><h2>Settings</h2></div><button class="ps-x" id="setClose" aria-label="Close">${svg(IC.x)}</button></div>
+  <h4 class="set-h phone-only">Driving</h4>
+  <div class="det-rows phone-only">
+    ${sw('setCamAlerts', 'Speed camera alerts', 'Warns you when driving towards a camera', (window.VI_GLYPH || {}).speedcam || '')}
+    ${sw('setCamSound', 'Alert sound', 'Beep and vibrate with the warning', 'M3 9h4l5-4v14l-5-4H3zm13.5 3a4.5 4.5 0 00-2.5-4v8a4.5 4.5 0 002.5-4z')}
+    ${sw('setLimit', 'Speed limit sign', 'Show the limit for the road you are on', 'M12 2a10 10 0 110 20 10 10 0 010-20zm0 3a7 7 0 100 14 7 7 0 000-14z')}
+  </div>
+  <h4 class="set-h gta-only">Game style</h4>
+  <div class="det-rows gta-only">
+    ${sw('setCross', 'Crosshair', 'Snap to places with a cursor', 'M12 2a10 10 0 110 20 10 10 0 010-20zm0 2.2a7.8 7.8 0 100 15.6 7.8 7.8 0 000-15.6zM11 1h2v5h-2zm0 17h2v5h-2zM1 11h5v2H1zm17 0h5v2h-5z')}
+    ${sw('setSound', 'Map sounds', 'Menu and cursor sound effects', 'M3 9h4l5-4v14l-5-4H3zm13.5 3a4.5 4.5 0 00-2.5-4v8a4.5 4.5 0 002.5-4zM14 3.2v2.1a7 7 0 010 13.4v2.1a9 9 0 000-17.6z')}
+  </div>
+  <h4 class="set-h">Place details (optional)</h4>
+  <div class="set-g">
+    <p>Paste a Google Places API key to get opening hours, phone numbers and photos for nearly every business. Leave empty to use free OpenStreetMap data.</p>
+    <input id="setGKey" type="password" placeholder="Google API key" autocomplete="off" spellcheck="false">
+    <label>Max lookups per day <input id="setGDaily" type="number" min="0" max="500" step="5"></label>
+    <small id="setGUse"></small>
+  </div>`;
+document.body.appendChild(setS);
+function paintSettings() {
+  $('setCamAlerts').checked = !!D.camAlerts; $('setCamSound').checked = D.camSound !== false; $('setLimit').checked = D.limit !== false;
+  $('setCross').checked = D.crosshair !== false; $('setSound').checked = store.get('vimap.sound.v1', true) !== false;
+  const g = window.viGoogle.cfg(); $('setGKey').value = g.key || ''; $('setGDaily').value = g.daily || 30;
+  $('setGUse').textContent = g.key ? `Used today: ${window.viGoogle.usage().n} of ${g.daily || 30}` : '';
+}
+function openSettings() {
+  close(); closeDetails(); V.hideResults(); endSearch();
+  if (V.S.mode === 'pause') document.getElementById('modeBtn').click();
+  paintSettings(); setS.hidden = false; document.body.classList.add('detailsOpen');
+  requestAnimationFrame(() => setS.classList.add('up'));
+}
+function closeSettings() { setS.classList.remove('up'); document.body.classList.remove('detailsOpen'); setTimeout(() => { if (!setS.classList.contains('up')) setS.hidden = true; }, 220); }
+window.viSettings = openSettings;
+$('setClose').onclick = closeSettings;
+$('setCamAlerts').onchange = e => { D.camAlerts = e.target.checked; saveD(); };
+$('setCamSound').onchange = e => { D.camSound = e.target.checked; saveD(); };
+$('setLimit').onchange = e => { D.limit = e.target.checked; saveD(); applyDetails(); };
+$('setCross').onchange = e => { D.crosshair = e.target.checked; saveD(); };
+$('setSound').onchange = () => { $('soundBtn').click(); setTimeout(paintSettings, 0); };
+$('setGKey').onchange = e => { window.viGoogle.set({ key: e.target.value.trim() }); paintSettings(); };
+$('setGDaily').onchange = e => { window.viGoogle.set({ daily: Math.max(0, Math.min(500, +e.target.value || 0)) }); paintSettings(); };
+const setBtn = document.createElement('button'); setBtn.className = 'btn wide ghost'; setBtn.id = 'settingsBtn'; setBtn.textContent = 'Settings';
+$('legendStyle').after(setBtn); setBtn.onclick = openSettings;
 document.addEventListener('keydown', e => {
   if (e.target.closest('input,textarea')) return;
   if (e.key === 'l' || e.key === 'L') detBtn.click();
@@ -509,29 +552,50 @@ function loadLights() {
 map.on('moveend', () => { if (D.lights) loadLights(); });
 
 // ============ fixed speed cameras (OpenStreetMap), with a warning on approach ============
-function camPoints() { const out = []; for (const c of Object.values(camStore)) out.push(...(c.p || [])); return out; }
+function camPoints() { const out = gbCams ? gbCams.slice() : []; for (const c of Object.values(camStore)) out.push(...(c.p || [])); return out; }
 function camData() {
   return { type: 'FeatureCollection', features: camPoints().map(([lon, lat, sp]) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { sp: sp || '' } })) };
 }
 function ukCamSign() {
-  // UK camera sign: white plate, black camera symbol
-  const W = 60, H = 46, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
-  g.fillStyle = '#111'; g.beginPath(); g.roundRect(0, 0, W, H, 6); g.fill();
-  g.fillStyle = '#fff'; g.beginPath(); g.roundRect(3, 3, W - 6, H - 6, 4); g.fill();
-  const k = 1.95; g.save(); g.translate(W / 2 - 12.2 * k, H / 2 - 13.2 * k); g.scale(k, k); g.fillStyle = '#111';
-  g.fill(new Path2D((window.VI_GLYPH || {}).speedcam || ''), 'evenodd'); g.restore();
+  // UK traffic sign 880 (speed camera): drawn from the sign's own proportions (800 x 660 units)
+  const W = 64, H = 53, k = W / 800, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  g.scale(k, k);
+  g.fillStyle = '#000'; g.beginPath(); g.roundRect(0, 0, 800, 660, 40); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.roundRect(24, 24, 752, 612, 22); g.fill();
+  g.fillStyle = '#000';
+  g.beginPath(); g.roundRect(72, 85, 410, 490, 52); g.fill();                    // camera body
+  g.fillRect(503, 170, 30, 280); g.fillRect(555, 185, 30, 265);                  // bars
+  g.fillRect(608, 225, 30, 275); g.fillRect(503, 470, 135, 30);                  // stepped bracket
+  g.fillRect(640, 270, 88, 155);                                                 // lens hood
+  g.strokeStyle = '#fff'; g.lineWidth = 26;
+  g.beginPath(); g.arc(364, 175, 44, 0, 7); g.stroke();                          // small ring
+  g.beginPath(); g.arc(235, 420, 88, 0, 7); g.stroke();                          // big ring
   return g.getImageData(0, 0, W, H);
 }
 async function loadCell(x, y) {
   const k = x + ',' + y; if (camLoading.has(k)) return; camLoading.add(k);
   const bb = `${(y * CELL).toFixed(2)},${(x * CELL).toFixed(2)},${((y + 1) * CELL).toFixed(2)},${((x + 1) * CELL).toFixed(2)}`;
-  const j = await overpass(`[out:json][timeout:15];node["highway"="speed_camera"](${bb});out;`).catch(() => null);
+  const j = await overpass(`[out:json][timeout:20];(node["highway"="speed_camera"](${bb});rel["type"="enforcement"]["enforcement"~"^(maxspeed|average_speed)$"](${bb});)->.a;(node.a;node(r.a:"device");node(r.a:"from");node(r.a:"to");node(r.a:"force"););out;rel.a;out tags;`).catch(() => null);
   camLoading.delete(k);
   if (!j) return;
-  camStore[k] = { t: Date.now(), p: (j.elements || []).map(n => [n.lon, n.lat, (n.tags?.maxspeed || '').replace(' mph', '')]) };
+  const els = j.elements || [], seen = new Set();
+  const rels = els.filter(e => e.type === 'relation');
+  const avg = rels.some(r => r.tags?.enforcement === 'average_speed');
+  const pts = [];
+  for (const n of els) {
+    if (n.type !== 'node' || seen.has(n.id)) continue; seen.add(n.id);
+    pts.push([n.lon, n.lat, (n.tags?.maxspeed || rels.find(r => r.tags?.maxspeed)?.tags.maxspeed || '').replace(' mph', ''), n.tags?.['speed_camera:type'] === 'average' || /average|specs/i.test((n.tags?.description || '') + (n.tags?.note || '')) || (avg && !n.tags?.highway) ? 1 : 0]);
+  }
+  camStore[k] = { t: Date.now(), p: pts };
   store.set(LS_CAM, camStore);
   map.getSource('x-cams')?.setData(camData());
 }
+// the whole of GB + Ireland comes from cams-gb.json (refreshed weekly by a GitHub job); live lookups only elsewhere
+let gbCams = null, gbBox = null;
+fetch('cams-gb.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => {
+  if (!j?.p?.length) return; gbCams = j.p; gbBox = j.bbox; map.getSource('x-cams')?.setData(camData());
+}).catch(() => {});
+const inGB = (x, y) => gbBox && (x + 0.5) * CELL > gbBox[0] && (x + 0.5) * CELL < gbBox[2] && (y + 0.5) * CELL > gbBox[1] && (y + 0.5) * CELL < gbBox[3];
 function loadCams() {
   if (camT) return;                      // one queued check is enough (the map moves every frame while following)
   camT = setTimeout(() => {
@@ -542,19 +606,20 @@ function loadCams() {
     if (S.pos) add(S.pos[0], S.pos[1]);
     if (map.getZoom() >= 10) add(map.getCenter().lng, map.getCenter().lat);
     const fresh = Date.now() - CAM_DAYS * 864e5;
-    const todo = want.filter(([x, y]) => !(camStore[x + ',' + y]?.t > fresh));
+    const todo = want.filter(([x, y]) => !inGB(x, y) && !(camStore[x + ',' + y]?.t > fresh));
     (async () => { for (const [x, y] of todo.slice(0, 9)) await loadCell(x, y); })();
   }, 600);
 }
 map.on('moveend', () => { if (D.cams) loadCams(); });
 setInterval(() => { if (D.cams && S.pos) loadCams(); }, 60000);
 map.getSource('x-cams')?.setData(camData());
-// warning when driving towards one
+// warning when driving towards one (works in every style, not just GTA)
+let actx; function beep() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); [0, 0.22].forEach(t => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 1320; o.type = 'sine'; g.gain.setValueAtTime(0.0001, actx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.35, actx.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + t + 0.16); o.connect(g).connect(actx.destination); o.start(actx.currentTime + t); o.stop(actx.currentTime + t + 0.18); }); } catch {} }
 const camBox = document.createElement('div'); camBox.id = 'camAlert'; camBox.hidden = true; document.body.appendChild(camBox);
 let camWarned = '';
 const brg = (a, b) => { const r = Math.PI / 180, y = Math.sin((b[0] - a[0]) * r) * Math.cos(b[1] * r), x = Math.cos(a[1] * r) * Math.sin(b[1] * r) - Math.sin(a[1] * r) * Math.cos(b[1] * r) * Math.cos((b[0] - a[0]) * r); return (Math.atan2(y, x) / r + 360) % 360; };
 setInterval(() => {
-  if (PC || !D.cams || !S.pos || !(S.speed > 4)) { camBox.hidden = true; return; }
+  if (PC || !D.cams || !D.camAlerts || !S.pos || !(S.speed > 4)) { camBox.hidden = true; return; }
   let best = null;
   for (const c of camPoints()) {
     const d = V.haversine(S.pos, c); if (d > 600 || d < 15) continue;
@@ -563,10 +628,10 @@ setInterval(() => {
   }
   if (!best) { camBox.hidden = true; return; }
   const sp = best.c[2];
-  camBox.innerHTML = `<i>${svg((window.VI_GLYPH || {}).speedcam || '')}</i><div><b>Speed camera</b><small>${V.fmtDist(best.d)}${sp ? ' · ' + esc(sp) + ' limit' : ''}</small></div>`;
+  camBox.innerHTML = `<i>${svg((window.VI_GLYPH || {}).speedcam || '')}</i><div><b>${best.c[3] ? 'Average speed camera' : 'Speed camera'}</b><small>${V.fmtDist(best.d)}${sp ? ' · ' + esc(sp) + ' limit' : ''}</small></div>`;
   camBox.hidden = false;
   const key = best.c.join(',');
-  if (key !== camWarned) { camWarned = key; window.viFx?.('hover'); try { navigator.vibrate?.(200); } catch {} }
+  if (key !== camWarned) { camWarned = key; if (D.camSound !== false) { beep(); try { navigator.vibrate?.([150, 80, 150]); } catch {} } }
 }, 1000);
 
 // ============ voice search ============
@@ -622,7 +687,7 @@ function paintHome() {
 }
 $('results').after(home);
 function startSearch() {
-  if (PC) return;
+  if (PC) { close(); closeDetails(); return; }
   close(); closeDetails();
   document.body.classList.add('searching'); paintHome();
   document.body.classList.toggle('typing', $('search').value.trim().length >= 2);
@@ -665,7 +730,7 @@ home.addEventListener('click', async e => {
 // pick Home / Work: move the map so the crosshair sits on it, then confirm
 const pickBar = document.createElement('div');
 pickBar.id = 'pickBar'; pickBar.hidden = true;
-pickBar.innerHTML = `<b></b><small>Move the map so the crosshair is on it</small><div><button class="ghost" id="pickCancel">Cancel</button><button id="pickOk">Set here</button></div>`;
+pickBar.innerHTML = `<b></b><small>Move the map so the pin is on it</small><div><button class="ghost" id="pickCancel">Cancel</button><button id="pickOk">Set here</button></div>`;
 document.body.appendChild(pickBar);
 let picking = null;
 function startPickHome(k) {
