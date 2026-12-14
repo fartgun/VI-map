@@ -566,35 +566,84 @@ $('search').addEventListener('keydown', e => {
   } else if (e.key === 'Enter') { e.preventDefault(); pickResult(selIdx >= 0 ? selIdx : 0); }
   else if (e.key === 'Escape') { hideResults(); e.target.blur(); }
 });
+// ---------- smart place search: your places, postcodes, nearby first, then the rest of the world ----------
+const LS_RECENT = 'vimap.recent.v1';
+let recents = store.get(LS_RECENT, []);
+function remember(name, ll) {
+  if (!name || /^(Waypoint|Dropped pin|Your location)$/.test(name)) return;
+  recents = [{ name, ll }, ...recents.filter(r => r.name !== name)].slice(0, 6); store.set(LS_RECENT, recents);
+}
+const searchCentre = () => (PC || !S.pos) ? map.getCenter().toArray() : S.pos;
+const POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+function photonRow(f, houseNo) {
+  const p = f.properties;
+  let name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city || 'Place';
+  let note = '';
+  // UK house numbers are often unmapped: keep the number they typed, aim at the road
+  if (houseNo && p.type === 'street' && !p.housenumber) { name = `${houseNo} ${name}`; note = 'number not mapped, goes to the road'; }
+  const sub = [p.street !== name ? p.street : '', p.city || p.county, p.country].filter(Boolean).filter(v => v !== name).join(', ');
+  return { name, sub: note ? `${sub} · ${note}` : sub, ll: f.geometry.coordinates };
+}
+async function searchPlaces(q, signal) {
+  const c = searchCentre(), out = [], ql = q.toLowerCase();
+  for (const b of S.blips) if (b.name.toLowerCase().includes(ql)) out.push({ name: b.name, sub: 'Your blip', ll: b.ll, kind: 'blip' });
+  for (const r of recents) if (r.name.toLowerCase().includes(ql) && !out.some(o => o.name === r.name)) out.push({ ...r, sub: 'Recent', kind: 'recent' });
+  if (POSTCODE.test(q.trim())) {
+    try {
+      const j = await (await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(q.trim()), { signal })).json();
+      if (j.result) out.push({ name: j.result.postcode, sub: [j.result.admin_ward, j.result.admin_district].filter(Boolean).join(', '), ll: [j.result.longitude, j.result.latitude], kind: 'postcode' });
+    } catch (e) { if (e.name === 'AbortError') throw e; }
+  }
+  const houseNo = (q.match(/^\s*(\d+[a-z]?)\s+\D/i) || [])[1];
+  const dLat = 0.45, dLng = 0.45 / Math.max(0.2, Math.cos(c[1] * Math.PI / 180));
+  const bbox = [c[0] - dLng, c[1] - dLat, c[0] + dLng, c[1] + dLat].map(v => v.toFixed(4)).join(',');
+  const [near, far] = await Promise.all([
+    fetch(`${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=10&bbox=${bbox}`, { signal }).then(r => r.json()).catch(e => { if (e.name === 'AbortError') throw e; return { features: [] }; }),
+    fetch(`${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=8&lon=${c[0]}&lat=${c[1]}`, { signal }).then(r => r.json()).catch(e => { if (e.name === 'AbortError') throw e; return { features: [] }; })
+  ]);
+  // nearby: closest first
+  const local = (near.features || []).map(f => photonRow(f, houseNo)).sort((a, b) => haversine(c, a.ll) - haversine(c, b.ll));
+  const world = (far.features || []).map(f => photonRow(f, houseNo));
+  for (const r of [...local, ...world]) {
+    if (!out.some(o => o.name === r.name && haversine(o.ll, r.ll) < 1500)) out.push(r);
+  }
+  return out.slice(0, 8);
+}
+function quickList(withMine) {
+  const l = [];
+  if (withMine) l.push({ name: 'Your location', sub: S.pos ? 'GPS' : 'Uses your device location', kind: 'mine' });
+  for (const b of S.blips) l.push({ name: b.name, sub: 'Your blip', ll: b.ll, kind: 'blip' });
+  for (const r of recents) if (!l.some(o => o.name === r.name)) l.push({ ...r, sub: 'Recent', kind: 'recent' });
+  return l.slice(0, 10);
+}
+const resultHtml = (r, i, on) => {
+  const d = r.ll && (S.pos || PC) ? `${fmtDist(haversine(searchCentre(), r.ll))} · ` : '';
+  const tag = r.kind === 'blip' ? '<i class="rt b">Blip</i>' : r.kind === 'recent' ? '<i class="rt">Recent</i>' : r.kind === 'mine' ? '<i class="rt m">GPS</i>' : r.kind === 'postcode' ? '<i class="rt">Postcode</i>' : '';
+  return `<li data-i="${i}" class="${on ? 'on' : ''}">${tag}${esc(r.name)}<small>${esc(r.kind === 'mine' ? r.sub : d + (r.sub || ''))}</small></li>`;
+};
 async function doSearch(q) {
-  const c = S.pos || map.getCenter().toArray();
   try {
     searchAbort?.abort(); searchAbort = new AbortController();
-    const r = await fetch(`${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=12&lon=${c[0]}&lat=${c[1]}`, { signal: searchAbort.signal });
-    const j = await r.json();
-    results = (j.features || []).map(f => {
-      const p = f.properties;
-      const name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city || 'Place';
-      const sub = [p.street, p.city || p.county, p.country].filter(Boolean).filter(v => v !== name).join(', ');
-      return { name, sub, ll: f.geometry.coordinates };
-    }).filter((r, i, a) => a.findIndex(o => o.name === r.name && haversine(o.ll, r.ll) < 1500) === i).slice(0, 6);
+    results = await searchPlaces(q, searchAbort.signal);
     selIdx = -1; paintResults();
   } catch (err) { if (err.name !== 'AbortError') toast('Search failed. Check your connection.'); }
 }
 function paintResults() {
   const ul = $('results');
   if (!results.length) { ul.innerHTML = '<li><small>No results</small></li>'; ul.classList.add('show'); return; }
-  ul.innerHTML = results.map((r, i) => {
-    const d = S.pos ? `${fmtDist(haversine(S.pos, r.ll))} · ` : '';
-    return `<li data-i="${i}" class="${i === selIdx ? 'on' : ''}">${esc(r.name)}<small>${esc(d + r.sub)}</small></li>`;
-  }).join('');
+  ul.innerHTML = results.map((r, i) => resultHtml(r, i, i === selIdx)).join('');
   ul.classList.add('show');
 }
+// show your blips + recent places as soon as the search box is tapped
+$('search').addEventListener('focus', () => {
+  if ($('search').value.trim().length >= 2) return;
+  results = quickList(false); selIdx = -1; if (results.length) paintResults();
+});
 $('results').addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) pickResult(+li.dataset.i); });
 function pickResult(i) {
   const r = results[i]; if (!r) return;
   hideResults(); $('search').value = r.name; $('search').blur();
-  setDest(r.ll, r.name);
+  remember(r.name, r.ll); setDest(r.ll, r.name);
 }
 function hideResults() { $('results').classList.remove('show'); }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#searchWrap')) hideResults(); });
@@ -679,7 +728,7 @@ function renderDirections() {
   const fi = $('dirFromIn');
   if (document.activeElement !== fi) fi.value = S.from ? S.from.name : (S.pos ? 'Your location' : '');
   if (!S.from && !S.pos && S.dest) { $('dirSum').textContent = 'Choose a starting point'; $('dirSteps').innerHTML = ''; }
-  $('dirTo').textContent = S.dest ? S.dest.name : 'Search, or right-click: "Directions to here"';
+  if (document.activeElement !== $('dirToIn')) $('dirToIn').value = S.dest ? S.dest.name : '';
   $('dirMode').textContent = S.profile === 'car' ? 'Driving' : 'Walking';
   if (!S.route) { if (S.from || S.pos || !S.dest) { $('dirSum').textContent = ''; $('dirSteps').innerHTML = ''; } return; }
   $('dirSum').innerHTML = `<b>${esc(fmtTime(S.route.dur))}</b> ${esc(fmtDist(S.route.dist))}`;
@@ -694,28 +743,32 @@ $('dirSteps').addEventListener('click', e => {
 });
 $('dirClose').onclick = () => { clearRoute(); setFrom(null); $('dirPanel').hidden = true; document.body.classList.remove('dirs'); };
 $('dirMine').onclick = () => { if (startLocation()) { if (!S.pos) toast('Finding your location...'); setFrom(null); } };
-// start-point search box
-{
+// From / To boxes: tap for Your location, blips and recents; type to search (nearby first)
+function attachPlaceBox(inp, ul, withMine, pick) {
   let t, ab, res = [];
-  const inp = $('dirFromIn'), ul = $('dirFromRes');
-  inp.addEventListener('focus', () => inp.select());
+  const show = list => { res = list; ul.innerHTML = list.map((r, i) => resultHtml(r, i, false)).join(''); };
+  inp.addEventListener('focus', () => { inp.select(); if (inp.value.trim().length < 2 || /^(Your location|Dropped pin)$/.test(inp.value)) show(quickList(withMine)); });
   inp.addEventListener('input', () => {
     clearTimeout(t); const q = inp.value.trim();
-    if (q.length < 2) { ul.innerHTML = ''; return; }
-    t = setTimeout(async () => {
-      const c = S.pos || map.getCenter().toArray();
-      try {
-        ab?.abort(); ab = new AbortController();
-        const j = await (await fetch(`${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=6&lon=${c[0]}&lat=${c[1]}`, { signal: ab.signal })).json();
-        res = (j.features || []).map(f => { const p = f.properties; return { name: p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city || 'Place', sub: [p.street, p.city, p.country].filter(Boolean).join(', '), ll: f.geometry.coordinates }; });
-        ul.innerHTML = res.map((r, i) => `<li data-i="${i}">${esc(r.name)}<small>${esc(r.sub)}</small></li>`).join('');
-      } catch {}
-    }, 300);
+    if (q.length < 2) { show(quickList(withMine)); return; }
+    t = setTimeout(async () => { try { ab?.abort(); ab = new AbortController(); show(await searchPlaces(q, ab.signal)); } catch {} }, 280);
   });
-  ul.addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (!li) return; const r = res[+li.dataset.i]; ul.innerHTML = ''; inp.blur(); setFrom(r.ll, r.name); });
+  ul.addEventListener('pointerdown', e => e.preventDefault());   // keep focus so the click lands
+  ul.addEventListener('click', e => {
+    const li = e.target.closest('li[data-i]'); if (!li) return; const r = res[+li.dataset.i];
+    ul.innerHTML = ''; inp.blur(); pick(r);
+  });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter' && res[0]) ul.querySelector('li')?.click(); if (e.key === 'Escape') { ul.innerHTML = ''; inp.blur(); renderDirections(); } });
-  inp.addEventListener('blur', () => setTimeout(() => { ul.innerHTML = ''; renderDirections(); }, 200));
+  inp.addEventListener('blur', () => setTimeout(() => { ul.innerHTML = ''; renderDirections(); }, 150));
 }
+attachPlaceBox($('dirFromIn'), $('dirFromRes'), true, r => {
+  if (r.kind === 'mine') { if (startLocation()) { if (!S.pos) toast('Finding your location...'); setFrom(null); } return; }
+  remember(r.name, r.ll); setFrom(r.ll, r.name);
+});
+attachPlaceBox($('dirToIn'), $('dirToRes'), true, r => {
+  if (r.kind === 'mine') { if (S.pos) setDest(S.pos, 'Your location'); else toast('Location not available yet'); return; }
+  remember(r.name, r.ll); setDest(r.ll, r.name);
+});
 $('dirSwap').onclick = () => {
   if (!S.dest) return;
   const oldFrom = S.from || (S.pos ? { ll: S.pos, name: 'Your location' } : null);
@@ -944,9 +997,35 @@ document.addEventListener('keydown', e => {
 });
 
 // ---------- context menu ----------
+// what did they press on? a blip, the waypoint, or a place within ~30px; otherwise look up the address
+function nearThing(pt) {
+  let best = null, bd = 30;
+  const take = (ll, name, blip) => { const q = map.project(ll), d = Math.hypot(q.x - pt.x, q.y - pt.y); if (d < bd) { bd = d; best = { ll, name, blip }; } };
+  for (const b of S.blips) take(b.ll, b.name, b);
+  if (S.dest) take(S.dest.ll, S.dest.name);
+  if (!best) {
+    let fs = []; try { fs = map.queryRenderedFeatures([[pt.x - 30, pt.y - 30], [pt.x + 30, pt.y + 30]], { layers: ['poi-15', 'poi-16', 'poi-17'].filter(l => map.getLayer(l)) }); } catch {}
+    for (const f of fs) if (f.geometry.type === 'Point' && f.properties.name) take(f.geometry.coordinates, f.properties.name);
+  }
+  return best;
+}
+async function addressAt(ll) {
+  try {
+    const j = await (await fetch(`${PHOTON}/reverse?lon=${ll[0]}&lat=${ll[1]}&limit=1`)).json();
+    const p = j.features?.[0]?.properties; if (!p) return null;
+    const road = p.type === 'street' ? p.name : p.street;
+    if (p.housenumber && road) return `${p.housenumber} ${road}`;
+    if (p.name && p.type !== 'street' && p.type !== 'city' && p.type !== 'district') return p.name;
+    return road ? `Near ${road}` : null;
+  } catch { return null; }
+}
 function showCtx(pt, ll, blip) {
+  if (!blip) { const n = nearThing(pt); if (n) { ll = n.ll; blip = n.blip || null; S.ctxName = n.name; } else S.ctxName = null; }
+  else S.ctxName = blip.name;
   S.ctxLngLat = ll; S.ctxBlip = blip || null;
   const c = $('ctx');
+  $('ctxTitle').textContent = S.ctxName || 'Dropped pin';
+  if (!S.ctxName) { const at = ll; addressAt(ll).then(a => { if (a && S.ctxLngLat === at) { S.ctxName = a; $('ctxTitle').textContent = a; } }); }
   c.querySelector('[data-a=blip]').textContent = blip ? 'Edit blip' : 'Add blip here';
   c.hidden = false;
   const r = c.getBoundingClientRect();
@@ -966,8 +1045,8 @@ map.on('click', hideCtx);
 $('ctx').addEventListener('click', e => {
   const a = e.target.dataset.a; if (!a) return;
   hideCtx();
-  if (a === 'wp') setDest(S.ctxLngLat, S.ctxBlip?.name);
-  if (a === 'from') setFrom(S.ctxLngLat, S.ctxBlip?.name);
+  if (a === 'wp') { const ll = S.ctxLngLat, nm = S.ctxName; setDest(ll, nm || 'Dropped pin'); if (!nm) addressAt(ll).then(x => { if (x && S.dest && S.dest.ll === ll) { S.dest.name = x; renderWp(); if (PC) renderDirections(); } }); }
+  if (a === 'from') { const ll = S.ctxLngLat, nm = S.ctxName; setFrom(ll, nm || 'Dropped pin'); if (!nm) addressAt(ll).then(x => { if (x && S.from && S.from.ll === ll) { S.from.name = x; renderDirections(); } }); }
   if (a === 'blip') openDialog(S.ctxBlip, S.ctxLngLat);
 });
 
