@@ -240,8 +240,9 @@ darkMQ.addEventListener?.('change', applyAuto);
 // Auto / Light / Dark buttons (Map Select + MAP panel)
 function modeSegHtml(f, cur) {
   if (!f.variants) return '';
-  const opts = [['auto', f.auto === 'sun' ? 'Auto (sun)' : 'Auto'], ...f.variants.map(v => [v[0], v[1]])];
-  return opts.map(([k, l]) => `<button data-mode="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('');
+  const tip = f.auto === 'sun' ? 'Switches at sunrise and sunset' : 'Follows your device light/dark setting';
+  const opts = [['auto', 'Auto'], ...f.variants.map(v => [v[0], v[1]])];
+  return opts.map(([k, l]) => `<button data-mode="${k}" class="${k === cur ? 'on' : ''}"${k === 'auto' ? ` title="${tip}"` : ''}>${l}</button>`).join('');
 }
 function paintModeSegs() {
   const f = FAM(family);
@@ -592,6 +593,31 @@ function photonRow(f, houseNo) {
   const sub = [p.street !== name ? p.street : '', p.city || p.county, p.country].filter(Boolean).filter(v => v !== name).join(', ');
   return { name, sub: note ? `${sub} · ${note}` : sub, ll: f.geometry.coordinates };
 }
+// named houses ("Rose Cottage", "Bryn Haul LL19 8XX"): Google often misses these, but OpenStreetMap has many as addr:housename
+const PC_ANY = /\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/i;
+const reEsc = t => t.replace(/[.*+?^${}()|[\]\\"]/g, '\\$&');
+async function houseSearch(name, c, radius, signal) {
+  const words = name.toLowerCase().replace(/[^a-z0-9\u00c0-\u024f' -]/g, ' ').split(/\s+/).filter(w => w.length > 1);
+  if (!words.length) return [];
+  const rx = reEsc(words.join(' ')).replace(/ /g, '[ -]?');
+  const q = `[out:json][timeout:7];(nwr(around:${radius},${c[1]},${c[0]})["addr:housename"~"${rx}",i];nwr(around:${radius},${c[1]},${c[0]})["name"~"^${rx}",i]["building"];);out tags center 8;`;
+  for (let i = 0; i < OVERPASS.length; i++) {
+    try {
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 7000);
+      signal?.addEventListener('abort', () => ctl.abort());
+      const r = await fetch(OVERPASS[(opIdx + i) % OVERPASS.length] + '?data=' + encodeURIComponent(q), { signal: ctl.signal });
+      clearTimeout(tm); if (!r.ok) continue;
+      const j = await r.json();
+      return (j.elements || []).map(e => {
+        const t = e.tags || {}, ll = e.center ? [e.center.lon, e.center.lat] : [e.lon, e.lat];
+        const nm = t['addr:housename'] || t.name;
+        const sub = [[t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '), t['addr:city'] || t['addr:village'] || t['addr:town'], t['addr:postcode']].filter(Boolean).join(', ');
+        return { name: nm, sub: sub || 'Named house', ll, kind: 'house' };
+      }).filter(r => r.ll[0] != null).sort((a, b) => haversine(c, a.ll) - haversine(c, b.ll));
+    } catch (e) { if (signal?.aborted) throw e; }
+  }
+  return [];
+}
 async function searchPlaces(q, signal) {
   const c = searchCentre(), out = [], ql = q.toLowerCase();
   for (const b of S.blips) if (b.name.toLowerCase().includes(ql)) out.push({ name: b.name, sub: 'Your blip', ll: b.ll, kind: 'blip' });
@@ -602,6 +628,22 @@ async function searchPlaces(q, signal) {
       if (j.result) out.push({ name: j.result.postcode, sub: [j.result.admin_ward, j.result.admin_district].filter(Boolean).join(', '), ll: [j.result.longitude, j.result.latitude], kind: 'postcode' });
     } catch (e) { if (e.name === 'AbortError') throw e; }
   }
+  // a house name with a postcode: search for the name inside that postcode area
+  const pcm = q.match(PC_ANY), rest = pcm ? q.replace(pcm[0], '').replace(/[,\s]+$|^[,\s]+/g, '').trim() : '';
+  let houseP = null;
+  if (pcm && rest && !/^\d/.test(rest)) {
+    houseP = (async () => {
+      try {
+        const j = await (await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(pcm[1] + ' ' + pcm[2]), { signal })).json();
+        if (!j.result) return [];
+        const pll = [j.result.longitude, j.result.latitude];
+        const found = await houseSearch(rest, pll, 1500, signal);
+        return found.length ? found : [{ name: `${rest}, ${j.result.postcode}`, sub: 'House not on the map. Goes to the postcode, ask locally or call', ll: pll, kind: 'postcode' }];
+      } catch (e) { if (e.name === 'AbortError') throw e; return []; }
+    })();
+  } else if (!/\d/.test(q) && q.trim().length >= 4) {
+    houseP = houseSearch(q.trim(), c, 15000, signal).catch(e => { if (e.name === 'AbortError') throw e; return []; });
+  }
   const houseNo = (q.match(/^\s*(\d+[a-z]?)\s+\D/i) || [])[1];
   const dLat = 0.45, dLng = 0.45 / Math.max(0.2, Math.cos(c[1] * Math.PI / 180));
   const bbox = [c[0] - dLng, c[1] - dLat, c[0] + dLng, c[1] + dLat].map(v => v.toFixed(4)).join(',');
@@ -609,6 +651,15 @@ async function searchPlaces(q, signal) {
     fetch(`${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=10&bbox=${bbox}`, { signal }).then(r => r.json()).catch(e => { if (e.name === 'AbortError') throw e; return { features: [] }; }),
     fetch(`${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=8&lon=${c[0]}&lat=${c[1]}`, { signal }).then(r => r.json()).catch(e => { if (e.name === 'AbortError') throw e; return { features: [] }; })
   ]);
+  if (houseP) {
+    const addH = (list, hs) => { let n = 0; for (const h of hs.slice(0, 4)) if (!list.some(o => o.name === h.name && haversine(o.ll, h.ll) < 50)) { list.splice(n++, 0, h); } return n; };
+    const hs = await Promise.race([houseP, new Promise(r => setTimeout(() => r(null), pcm ? 8000 : 1800))]);
+    if (hs) addH(out, hs);
+    else houseP.then(late => {              // slow map server: add named houses when they arrive
+      if (signal.aborted || !late?.length || !$('results').classList.contains('show')) return;
+      if (addH(results, late)) { results = results.slice(0, 10); paintResults(); }
+    }).catch(() => {});
+  }
   // nearby: closest first
   const local = (near.features || []).map(f => photonRow(f, houseNo)).sort((a, b) => haversine(c, a.ll) - haversine(c, b.ll));
   const world = (far.features || []).map(f => photonRow(f, houseNo));
@@ -626,7 +677,7 @@ function quickList(withMine) {
 }
 const resultHtml = (r, i, on) => {
   const d = r.ll && (S.pos || PC) ? `${fmtDist(haversine(searchCentre(), r.ll))} · ` : '';
-  const tag = r.kind === 'blip' ? '<i class="rt b">Blip</i>' : r.kind === 'recent' ? '<i class="rt">Recent</i>' : r.kind === 'mine' ? '<i class="rt m">GPS</i>' : r.kind === 'postcode' ? '<i class="rt">Postcode</i>' : '';
+  const tag = r.kind === 'blip' ? '<i class="rt b">Blip</i>' : r.kind === 'recent' ? '<i class="rt">Recent</i>' : r.kind === 'mine' ? '<i class="rt m">GPS</i>' : r.kind === 'postcode' ? '<i class="rt">Postcode</i>' : r.kind === 'house' ? '<i class="rt b">House</i>' : '';
   return `<li data-i="${i}" class="${on ? 'on' : ''}">${tag}${esc(r.name)}<small>${esc(r.kind === 'mine' ? r.sub : d + (r.sub || ''))}</small></li>`;
 };
 async function doSearch(q) {
