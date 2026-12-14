@@ -161,7 +161,7 @@ const S = {
   pos: null, acc: null, heading: 0, speed: 0,
   disp: null, dispHead: 0,          // smoothed values drawn on screen
   follow: true, mode: 'drive', profile: 'car',
-  theme: store.get(LS_STYLE, null), snap: null, 
+  theme: store.get(LS_STYLE, null), snap: null,
   dest: null, stops: [], addingStop: false, route: null, stepIdx: 0, lastReroute: 0, routing: false, offCount: 0,
   blips: store.get(LS_KEY, []),
   camMode: 'north', from: null, ctxLngLat: null, ctxBlip: null, editing: null, camBusy: false, touching: false, zoomHold: 0, nextDist: null
