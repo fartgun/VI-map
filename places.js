@@ -30,8 +30,13 @@ const IC = {
 
 // ============ settings: Map Details ============
 const LS_D = 'vimap.details.v1';
-const D = Object.assign({ crosshair: true, places: true, b3d: true, transit: false, bike: false, parking: false, saved: true, lights: false, limit: true }, store.get(LS_D, {}));
+const D = Object.assign({ crosshair: true, places: true, b3d: true, transit: false, bike: false, parking: false, saved: true, lights: false, limit: true, cams: true }, store.get(LS_D, {}));
 window.viDetails = D;
+// speed camera state (declared early: the map layer code below uses it on load)
+const LS_CAM = 'vimap.cams.v1', CELL = 0.2, CAM_DAYS = 14;
+let camStore = store.get(LS_CAM, {});
+const camLoading = new Set();
+let camT;
 const saveD = () => store.set(LS_D, D);
 
 // ============ opening hours (common OSM formats) ============
@@ -287,6 +292,7 @@ const TILES = [
   ['bike', 'Bicycle', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><path d="M40 0v64M0 40h64" stroke="#5be36a" stroke-width="4"/><circle cx="18" cy="42" r="9" fill="#e8eefc" stroke="#111" stroke-width="2.5"/><circle cx="40" cy="42" r="9" fill="#e8eefc" stroke="#111" stroke-width="2.5"/><path d="M18 42l8-14h10l4 14M26 28l-3-6" stroke="#111" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="34" cy="17" r="4" fill="#e8eefc" stroke="#111" stroke-width="2"/></svg>`],
   ['parking', 'Parking', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><path d="M44 10v54M54 10v54" stroke="#f2c84b" stroke-width="3"/><circle cx="24" cy="24" r="15" fill="#fff" stroke="#111" stroke-width="3"/><path d="M19 33V15h7a5.5 5.5 0 010 11h-7" stroke="#111" stroke-width="4" fill="none"/></svg>`],
   ['lights', 'Traffic Lights', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><path d="M34 0v64M0 40h64" stroke="#9aa3b2" stroke-width="6"/><rect x="12" y="8" width="16" height="40" rx="8" fill="#e8eefc" stroke="#111" stroke-width="2.5"/><circle cx="20" cy="17" r="4.5" fill="#ef4040"/><circle cx="20" cy="28" r="4.5" fill="#f5c623"/><circle cx="20" cy="39" r="4.5" fill="#3cd86a"/></svg>`],
+  ['cams', 'Speed Cameras', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><path d="M0 48h64" stroke="#9aa3b2" stroke-width="6"/><path d="M30 30v18" stroke="#e8eefc" stroke-width="4"/><rect x="10" y="12" width="32" height="20" rx="3" fill="#e8eefc" stroke="#111" stroke-width="2.5"/><circle cx="20" cy="22" r="5" fill="#111"/><path d="M43 16l11-5v22l-11-5z" fill="#e8eefc" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/><rect x="14" y="6" width="12" height="6" rx="1.5" fill="#ff5a5a" stroke="#111" stroke-width="2"/></svg>`],
   ['saved', 'Saved Blips', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><path d="M36 0v64M36 30h28" stroke="#9aa3b2" stroke-width="6"/><path d="M12 10h18v26l-9-6-9 6z" fill="#e8eefc" stroke="#111" stroke-width="2.5"/><path d="M21 40l6 14h-12z" fill="#2f8cff"/></svg>`],
   ['limit', 'Speed Limit', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><circle cx="32" cy="32" r="20" fill="#fff" stroke="#d4202a" stroke-width="6"/><text x="32" y="40" text-anchor="middle" font-family="Arial" font-weight="700" font-size="20" fill="#111">30</text></svg>`]
 ];
@@ -357,6 +363,11 @@ function ensureLayers() {
     };
     sym('x-transit', ['match', ['get', 'class'], ['bus', 'railway', 'aerialway', 'ferry_terminal'], true, false], 14);
     sym('x-parking', ['match', ['get', 'class'], ['parking'], true, false], 14);
+    if (!map.getSource('x-cams')) map.addSource('x-cams', { type: 'geojson', data: camData() });
+    const camImg = T().ui === 'uk' ? 'x-cam-uk' : 'poi-speed_camera-';
+    if (T().ui === 'uk' && !map.hasImage('x-cam-uk')) map.addImage('x-cam-uk', ukCamSign(), { pixelRatio: 2 });
+    if (!map.getLayer('x-cams')) map.addLayer({ id: 'x-cams', type: 'symbol', source: 'x-cams', minzoom: 10,
+      layout: { 'icon-image': camImg, 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 15, 0.95], 'icon-allow-overlap': true, 'symbol-sort-key': 0 } });
     if (!map.getSource('x-lights')) map.addSource('x-lights', { type: 'geojson', data: lightsData() });
     if (!map.hasImage('x-light')) map.addImage('x-light', lightIcon(), { pixelRatio: 2 });
     if (!map.getLayer('x-lights')) map.addLayer({ id: 'x-lights', type: 'symbol', source: 'x-lights', minzoom: 14,
@@ -368,12 +379,13 @@ function applyDetails() {
   ['poi-15', 'poi-16', 'poi-17'].forEach(id => vis(id, D.places));
   vis('buildings-3d', D.b3d);
   vis('x-bike', D.bike); vis('x-rail', D.transit); vis('x-transit', D.transit); vis('x-parking', D.parking);
-  vis('x-lights', D.lights);
+  vis('x-lights', D.lights); vis('x-cams', D.cams);
+  if (D.cams) loadCams();
   document.body.classList.toggle('hideBlips', !D.saved);
   document.body.classList.toggle('noLimit', !D.limit);
   if (D.lights) loadLights();
 }
-map.on('styledata', () => { if (!map.getLayer('x-bike') || !map.getLayer('x-lights')) ensureLayers(); });
+map.on('styledata', () => { if (!map.getLayer('x-bike') || !map.getLayer('x-lights') || !map.getLayer('x-cams')) ensureLayers(); });
 map.on('load', ensureLayers);
 if (map.isStyleLoaded()) ensureLayers();
 
@@ -389,8 +401,9 @@ function lightIcon() {
 }
 let lightT;
 function loadLights() {
-  clearTimeout(lightT);
+  if (lightT) return;
   lightT = setTimeout(async () => {
+    lightT = null;
     if (!D.lights || map.getZoom() < 14) return;
     const b = map.getBounds(), cell = 0.02;
     const cells = [];
@@ -410,6 +423,67 @@ function loadLights() {
   }, 500);
 }
 map.on('moveend', () => { if (D.lights) loadLights(); });
+
+// ============ fixed speed cameras (OpenStreetMap), with a warning on approach ============
+function camPoints() { const out = []; for (const c of Object.values(camStore)) out.push(...(c.p || [])); return out; }
+function camData() {
+  return { type: 'FeatureCollection', features: camPoints().map(([lon, lat, sp]) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { sp: sp || '' } })) };
+}
+function ukCamSign() {
+  // UK camera sign: white plate, black camera symbol
+  const W = 56, H = 42, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  g.fillStyle = '#111'; g.beginPath(); g.roundRect(0, 0, W, H, 6); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.roundRect(3, 3, W - 6, H - 6, 4); g.fill();
+  g.save(); g.translate(W / 2 - 15, H / 2 - 15); g.scale(30 / 24, 30 / 24); g.fillStyle = '#111';
+  g.fill(new Path2D((window.VI_GLYPH || {}).speedcam || ''), 'evenodd'); g.restore();
+  return g.getImageData(0, 0, W, H);
+}
+async function loadCell(x, y) {
+  const k = x + ',' + y; if (camLoading.has(k)) return; camLoading.add(k);
+  const bb = `${(y * CELL).toFixed(2)},${(x * CELL).toFixed(2)},${((y + 1) * CELL).toFixed(2)},${((x + 1) * CELL).toFixed(2)}`;
+  const j = await overpass(`[out:json][timeout:15];node["highway"="speed_camera"](${bb});out;`).catch(() => null);
+  camLoading.delete(k);
+  if (!j) return;
+  camStore[k] = { t: Date.now(), p: (j.elements || []).map(n => [n.lon, n.lat, (n.tags?.maxspeed || '').replace(' mph', '')]) };
+  store.set(LS_CAM, camStore);
+  map.getSource('x-cams')?.setData(camData());
+}
+function loadCams() {
+  if (camT) return;                      // one queued check is enough (the map moves every frame while following)
+  camT = setTimeout(() => {
+    camT = null;
+    if (!D.cams) return;
+    const want = [];
+    const add = (lon, lat) => { const x = Math.floor(lon / CELL), y = Math.floor(lat / CELL); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) want.push([x + dx, y + dy]); };
+    if (S.pos) add(S.pos[0], S.pos[1]);
+    if (map.getZoom() >= 10) add(map.getCenter().lng, map.getCenter().lat);
+    const fresh = Date.now() - CAM_DAYS * 864e5;
+    const todo = want.filter(([x, y]) => !(camStore[x + ',' + y]?.t > fresh));
+    (async () => { for (const [x, y] of todo.slice(0, 4)) await loadCell(x, y); })();
+  }, 600);
+}
+map.on('moveend', () => { if (D.cams) loadCams(); });
+setInterval(() => { if (D.cams && S.pos) loadCams(); }, 60000);
+map.getSource('x-cams')?.setData(camData());
+// warning when driving towards one
+const camBox = document.createElement('div'); camBox.id = 'camAlert'; camBox.hidden = true; document.body.appendChild(camBox);
+let camWarned = '';
+const brg = (a, b) => { const r = Math.PI / 180, y = Math.sin((b[0] - a[0]) * r) * Math.cos(b[1] * r), x = Math.cos(a[1] * r) * Math.sin(b[1] * r) - Math.sin(a[1] * r) * Math.cos(b[1] * r) * Math.cos((b[0] - a[0]) * r); return (Math.atan2(y, x) / r + 360) % 360; };
+setInterval(() => {
+  if (PC || !D.cams || !S.pos || !(S.speed > 4)) { camBox.hidden = true; return; }
+  let best = null;
+  for (const c of camPoints()) {
+    const d = V.haversine(S.pos, c); if (d > 600 || d < 15) continue;
+    const off = Math.abs(((brg(S.pos, c) - (S.heading || 0)) + 540) % 360 - 180);
+    if (off < 35 && (!best || d < best.d)) best = { c, d };
+  }
+  if (!best) { camBox.hidden = true; return; }
+  const sp = best.c[2];
+  camBox.innerHTML = `<i>${svg((window.VI_GLYPH || {}).speedcam || '')}</i><div><b>Speed camera</b><small>${V.fmtDist(best.d)}${sp ? ' · ' + esc(sp) + ' limit' : ''}</small></div>`;
+  camBox.hidden = false;
+  const key = best.c.join(',');
+  if (key !== camWarned) { camWarned = key; window.viFx?.('hover'); try { navigator.vibrate?.(200); } catch {} }
+}, 1000);
 
 // ============ voice search ============
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;

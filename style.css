@@ -636,3 +636,14 @@ body[data-ui=gta] #chips button{background:#14141b;box-shadow:0 2px 6px rgba(0,0
 body[data-ui=uk] #chips button{border:2px solid #111!important}
 body[data-ui=gta] #chips button.on{background:var(--accent);color:var(--accentInk)}
 body:not([data-ui=gta]) .det-rows{display:none}
+#camAlert{position:absolute;left:50%;transform:translateX(-50%);top:calc(130px + var(--safe-t));z-index:8;display:flex;align-items:center;gap:10px;
+  background:#d93025;color:#fff;border-radius:16px;padding:8px 16px 8px 10px;box-shadow:0 4px 16px rgba(0,0,0,.35);font-family:Inter,sans-serif}
+#camAlert[hidden]{display:none}
+#camAlert i{width:38px;height:38px;border-radius:50%;background:#fff;color:#d93025;display:grid;place-items:center}
+#camAlert i svg{width:24px;height:24px}
+#camAlert b{display:block;font-size:16px}#camAlert small{font-size:14px;opacity:.9}
+body[data-ui=gta] #camAlert{background:#111;border:2px solid #ff6b6b;font-family:'Bebas Neue',sans-serif;letter-spacing:.04em}
+body[data-ui=gta] #camAlert b{font-size:22px;font-weight:400;color:#ff6b6b}
+body[data-ui=gta] #camAlert small{font-size:17px}
+body[data-ui=uk] #camAlert{background:#fff;color:#111;border:3px solid #111;border-radius:6px;font-family:'Transport',Inter,sans-serif}
+body[data-ui=uk] #camAlert i{background:#111;color:#fff;border-radius:4px}

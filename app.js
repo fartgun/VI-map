@@ -710,6 +710,13 @@ function hideResults(keepChip) { $('results').classList.remove('show'); if (!kee
 // close the list when pressing elsewhere, but not on the map (a drag is just panning) or the chips (they toggle themselves)
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#searchWrap,#chips,#map,#placeSheet')) hideResults(); });
 // a tap on empty map (not a drag) closes the list and turns the chip off
+['movestart', 'wheel', 'dragstart', 'zoomstart', 'rotatestart', 'pitchstart'].forEach(ev => map.on(ev, e => { if (e.originalEvent && !$('ctx').hidden) $('ctx').hidden = true; }));
+// gentler mouse rotation (MapLibre default is 0.8 degrees per pixel, which spins a lot for small movements)
+try {
+  const mr = map.dragRotate && map.dragRotate._mouseRotate;
+  if (mr && typeof mr._moveFunction === 'function') mr._moveFunction = (a, b) => ({ bearingDelta: (b.x - a.x) * 0.35 });
+} catch {}
+map.getCanvasContainer().addEventListener('wheel', () => { if (!$('ctx').hidden) $('ctx').hidden = true; }, { passive: true });   // drag/zoom closes the right-click menu
 map.on('click', e => { if (!window.viFind || !window.viFind(e.point)) hideResults(); });
 
 // ---------- routing ----------

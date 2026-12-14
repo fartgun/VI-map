@@ -3,7 +3,7 @@
 (function () {
 // street furniture and other clutter we never draw as places
 const POI_SKIP = ['bollard', 'gate', 'waste_basket', 'telephone', 'recycling', 'shelter', 'bench', 'drinking_water', 'lift_gate',
-  'toilets', 'information', 'parking', 'bicycle_parking', 'motorcycle_parking', 'post_box', 'vending', 'atm', 'charging_station', 'office'];
+  'toilets', 'information', 'garden', 'brownfield', 'entrance', 'stile', 'cycle_barrier', 'sally_port', 'toll_booth', 'parking', 'bicycle_parking', 'motorcycle_parking', 'post_box', 'vending', 'atm', 'charging_station', 'office'];
 const FONT_URL = new URL('fonts/', location.href).href + '{fontstack}/{range}.pbf';
 
 const THEMES = [
@@ -269,7 +269,17 @@ const GLYPH = {
   controller: 'M7 5.8h10a5.2 5.2 0 015.2 5l.4 6.3a2.6 2.6 0 01-4.5 1.9L15.4 16H8.6L5.9 19a2.6 2.6 0 01-4.5-1.9l.4-6.3A5.2 5.2 0 017 5.8zm-.6 3.1v1.9H4.5v2.1h1.9v1.9h2.1v-1.9h1.9v-2.1H8.5V8.9zm9.3.2a1.4 1.4 0 100 2.8 1.4 1.4 0 000-2.8zm-2.7 2.7a1.4 1.4 0 100 2.8 1.4 1.4 0 000-2.8z',
   note: 'M8.8 3.6L21.2 1.5v14.6a3.4 3.4 0 11-2.3-3.2V6.1l-7.8 1.4V18a3.4 3.4 0 11-2.3-3.2z',
   camera: 'M8 3.5h8l1.6 2.6h3.6a1.3 1.3 0 011.3 1.3v11.8a1.3 1.3 0 01-1.3 1.3H2.8a1.3 1.3 0 01-1.3-1.3V7.4a1.3 1.3 0 011.3-1.3h3.6zm4 4.6a4.7 4.7 0 100 9.4 4.7 4.7 0 000-9.4z',
-  flag: 'M4.5 1.5h2.4v21H4.5zm3.6 1h12.6l-3.1 5.2 3.1 5.2H8.1z'
+  flag: 'M4.5 1.5h2.4v21H4.5zm3.6 1h12.6l-3.1 5.2 3.1 5.2H8.1z',
+  glasses: 'M6 8.5a4.3 4.3 0 110 8.6 4.3 4.3 0 010-8.6zm0 2a2.3 2.3 0 100 4.6 2.3 2.3 0 000-4.6zm12-2a4.3 4.3 0 110 8.6 4.3 4.3 0 010-8.6zm0 2a2.3 2.3 0 100 4.6 2.3 2.3 0 000-4.6zM9.8 11.6h4.4v2H9.8z',
+  ball: 'M12 1.8a10.2 10.2 0 110 20.4 10.2 10.2 0 010-20.4zm0 5.4L8.2 10l1.5 4.5h4.6l1.5-4.5z',
+  monument: 'M10.5 1.5h3l1.6 16H8.9zM5.5 18.5h13v4h-13z',
+  bike: 'M5.8 11.2a4.6 4.6 0 110 9.2 4.6 4.6 0 010-9.2zm0 2a2.6 2.6 0 100 5.2 2.6 2.6 0 000-5.2zm12.4-2a4.6 4.6 0 110 9.2 4.6 4.6 0 010-9.2zm0 2a2.6 2.6 0 100 5.2 2.6 2.6 0 000-5.2zM8.5 4.5h4.2v2h-1.2l.9 2.2h5l-1-2.2h-1.6v-2h2.9l3.6 8.2-1.8.8-1.2-2.7-3.9 5.7h-2.5L9.6 8.6l-2.4 6.7-1.9-.7 3.2-8.2z',
+  anchor: 'M12 1.2a2.4 2.4 0 011 4.6v1.7h3.5v2H13v10.3a6.3 6.3 0 005.1-4.9h-2.3l3.6-4 3.6 4h-2.6a8.6 8.6 0 01-8.4 7.5 8.6 8.6 0 01-8.4-7.5H1L4.6 11l3.6 4H5.9a6.3 6.3 0 005.1 4.9V9.5H7.5v-2H11V5.8a2.4 2.4 0 011-4.6z',
+  castle: 'M2.5 21.5V7.5h3.2V10h2.1V7.5H11V10h2V7.5h3.2V10h2.1V7.5h3.2v14h-6.8v-4.6a2.7 2.7 0 00-5.4 0v4.6z',
+  grave: 'M6.5 20.5V8.8a5.5 5.5 0 0111 0v11.7zm4.3-12.2v2.2H8.6v2.2h2.2v4.6h2.4v-4.6h2.2v-2.2h-2.2V8.3zM3.5 20.5h17v2h-17z',
+  info: 'M12 1.8a10.2 10.2 0 110 20.4 10.2 10.2 0 010-20.4zm-1.3 8v8.6h2.6V9.8zM12 5a1.6 1.6 0 100 3.2A1.6 1.6 0 0012 5z',
+  briefcase: 'M8.3 3h7.4v3.3H21.5v14.2h-19V6.3h5.8zm2.3 2.1v1.2h2.8V5.1zM2.5 11.5h19v2h-19z',
+  speedcam: 'M3 8.2h12.6v8.6H3zm4.2 1.9a2.4 2.4 0 100 4.8 2.4 2.4 0 000-4.8zM16.4 10.3l5-2.3v9l-5-2.3zM5 4.5h5.2v2.6H5zM8 17.6h2.6v4.4H8z'
 };
 // which glyph for a place: subclass first (most shops are class "shop"), then class
 const BY_SUB = { clothes: 'tshirt', boutique: 'tshirt', fashion: 'tshirt', shoes: 'shoe', gift: 'gift', charity: 'heart', second_hand: 'heart',
@@ -278,7 +288,7 @@ const BY_SUB = { clothes: 'tshirt', boutique: 'tshirt', fashion: 'tshirt', shoes
   supermarket: 'basket', convenience: 'basket', butcher: 'basket', greengrocer: 'basket', newsagent: 'book', books: 'book', stationery: 'book',
   laundry: 'laundry', dry_cleaning: 'laundry', estate_agent: 'key', alcohol: 'pint', wine: 'pint', car: 'car', car_repair: 'spanner',
   tyres: 'spanner', bicycle: 'spanner', fast_food: 'burger', ice_cream: 'icecream', cafe: 'coffee', pub: 'pint', bar: 'cocktail',
-  pharmacy: 'pill', chemist: 'pill', doctors: 'cross', hospital: 'cross', clinic: 'cross', dentist: 'tooth', optician: 'dot',
+  pharmacy: 'pill', chemist: 'pill', doctors: 'cross', hospital: 'cross', clinic: 'cross', dentist: 'tooth', optician: 'glasses', tattoo: 'polish', pet: 'paw', toys: 'controller', video_games: 'controller', photo: 'camera', camera: 'camera', hifi: 'headphones', doityourself: 'spanner', hardware: 'spanner', paint: 'spanner', locksmith: 'key', garden_centre: 'tree', florist: 'gift', confectionery: 'gift', chocolate: 'gift', sports: 'dumbbell', outdoor: 'dumbbell', mall: 'bag', department_store: 'bag', wholesale: 'basket', frozen_food: 'basket', deli: 'basket', kiosk: 'basket', motorcycle: 'car', car_parts: 'spanner', tram_stop: 'rail', musical_instrument: 'note', artwork: 'star', viewpoint: 'camera', miniature_golf: 'flag', golf_course: 'flag', caravan_site: 'bed', camp_site: 'bed', nursing_home: 'cross', courthouse: 'hall', parcel_locker: 'post', taxi: 'car', estate_agent: 'key', dock: 'anchor', marina: 'anchor', ruins: 'castle',
   bus_station: 'bus', bus_stop: 'bus', station: 'rail', halt: 'rail', cinema: 'film', theatre: 'star', fitness_centre: 'dumbbell', gym: 'dumbbell',
   post_office: 'post', police: 'police', townhall: 'hall', community_centre: 'hall', library: 'book', bank: 'bank', place_of_worship: 'church' };
 const BY_CLASS = { restaurant: 'food', fast_food: 'burger', cafe: 'coffee', bakery: 'bread', ice_cream: 'icecream', bar: 'cocktail', beer: 'pint',
@@ -288,10 +298,14 @@ const BY_CLASS = { restaurant: 'food', fast_food: 'burger', cafe: 'coffee', bake
   dentist: 'tooth', pharmacy: 'pill', veterinary: 'cross', bank: 'bank', railway: 'rail', bus: 'bus', attraction: 'star', museum: 'star',
   art_gallery: 'star', cinema: 'film', theatre: 'star', hairdresser: 'scissors', post: 'post', police: 'police', fire_station: 'police',
   town_hall: 'hall', car: 'car', car_repair: 'spanner', sports: 'dumbbell', fitness: 'dumbbell', stadium: 'star', swimming_pool: 'dumbbell',
-  golf: 'star', playground: 'star', laundry: 'laundry', mobile_phone: 'phone', aerialway: 'star', ferry_terminal: 'plane', airport: 'plane', parking: 'parking', bicycle_parking: 'parking', motorcycle_parking: 'parking', charging_station: 'fuel' };
+  golf: 'star', playground: 'star', laundry: 'laundry', mobile_phone: 'phone', aerialway: 'star', ferry_terminal: 'plane', airport: 'plane', parking: 'parking', bicycle_parking: 'parking', park: 'tree', office: 'briefcase', pitch: 'ball', monument: 'monument', bicycle_rental: 'bike', bicycle: 'bike', harbor: 'anchor', sports_centre: 'dumbbell', music: 'note', castle: 'castle', cemetery: 'grave', cycling: 'bike', running: 'dumbbell', escape_game: 'controller', picnic_site: 'tree', water_park: 'umbrella', hackerspace: 'controller', tennis: 'ball', cricket: 'ball', rugby_union: 'ball', sailing: 'anchor', swimming: 'dumbbell', zoo: 'paw', dog_park: 'paw', information: 'info', speed_camera: 'speedcam', motorcycle_parking: 'parking', charging_station: 'fuel' };
 // [GTA pastel badge, UK solid circle]
 const TINT = {
-  parking: ['#7cb8ff', '#3367d6'],
+  parking: ['#7cb8ff', '#3367d6'], glasses: ['#9ec5ff', '#1a73e8'], ball: ['#86e0a3', '#188038'], monument: ['#ffe27a', '#5f6368'],
+  bike: ['#86e0a3', '#188038'], anchor: ['#9ec5ff', '#1a73e8'], castle: ['#ffe27a', '#5f6368'], grave: ['#d0d0d0', '#5f6368'],
+  info: ['#9ec5ff', '#5f6368'], briefcase: ['#e0e0e0', '#5f6368'], speedcam: ['#ff7b7b', '#f29900'],
+  controller: ['#c9b2ff', '#a142f4'], note: ['#c9b2ff', '#a142f4'], flag: ['#86e0a3', '#188038'], paw: ['#ffe27a', '#188038'],
+  tree: ['#86e0a3', '#188038'], umbrella: ['#9ec5ff', '#1a73e8'], camera: ['#ffffff', '#5f6368'],
   food: ['#9ec5ff', '#e8710a'], burger: ['#9ec5ff', '#e8710a'], coffee: ['#c9b2ff', '#e8710a'], bread: ['#ffe27a', '#e8710a'], icecream: ['#ffc2dc', '#e8710a'],
   cocktail: ['#ffffff', '#e8710a'], pint: ['#ffe27a', '#e8710a'], bed: ['#86e0a3', '#d6336c'],
   bag: ['#ffffff', '#1a73e8'], tshirt: ['#ffffff', '#1a73e8'], shoe: ['#ffffff', '#1a73e8'], basket: ['#ffffff', '#1a73e8'], gift: ['#ffe27a', '#1a73e8'],
