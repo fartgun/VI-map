@@ -165,7 +165,7 @@ function makeStyle(theme, mini) {
   ];
 
   if (!mini) {
-    const halo = { 'text-color': C.label, 'text-halo-color': C.halo, 'text-halo-width': theme.upper ? 2.2 : 1.8 };
+    const halo = { 'text-color': C.label, 'text-halo-color': C.halo, 'text-halo-width': theme.upper ? 1.7 : 1.8 };
     const refOk = ['all', ['has', 'ref'], ['<=', ['length', ['get', 'ref']], 6]];
     const shield = ['case',
       ['==', ['get', 'class'], 'motorway'], 'shield-m',
@@ -389,7 +389,7 @@ function addPoi(map, id, theme) {
     const S = 32 * R, [c, g] = canvas(S, S), o = 3 * R, w = S - 2 * o;
     const shape = () => OCTAGON.has(key) ? octagon(g, o, o, w) : roundRect(g, o, o, w, w, 7 * R);
     g.save(); g.translate(0, 1.5 * R); shape(); g.fillStyle = 'rgba(0,0,0,.45)'; g.fill(); g.restore();
-    shape(); g.fillStyle = gtaBg; g.fill(); g.lineWidth = 2.6 * R; g.strokeStyle = '#111111'; g.lineJoin = 'round'; g.stroke();
+    shape(); g.fillStyle = gtaBg; g.fill(); g.lineWidth = 1.7 * R; g.strokeStyle = '#111111'; g.lineJoin = 'round'; g.stroke();
     g.save(); g.translate(S / 2 - 8.5 * R, S / 2 - 8.5 * R); g.scale(17 / 24 * R, 17 / 24 * R); g.fillStyle = '#111111'; g.fill(glyph, 'evenodd'); g.restore();
     map.addImage(id, g.getImageData(0, 0, S, S), { pixelRatio: R });
   }

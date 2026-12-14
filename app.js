@@ -111,7 +111,7 @@ const blipSvg = (t, colour) => {
     ? '<path d="M11 3h10l8 8v10l-8 8H11l-8-8V11z" FILL/>'
     : '<rect x="3" y="3" width="26" height="26" rx="7" FILL/>';
   return `<svg viewBox="0 0 32 32"><g transform="translate(0 1.5)">${shape.replace('FILL', 'fill="rgba(0,0,0,.45)"')}</g>` +
-    shape.replace('FILL', `fill="${c}" stroke="#111" stroke-width="2.6" stroke-linejoin="round"`) +
+    shape.replace('FILL', `fill="${c}" stroke="#111" stroke-width="1.7" stroke-linejoin="round"`) +
     `<path d="${d}" fill="${ink}" fill-rule="evenodd" transform="translate(7.5 7.5) scale(.708)"/></svg>`;
 };
 const ARROWS = {
@@ -132,7 +132,7 @@ const dotSvg = ui => {
 const arrowPlayerSvg = ui => ui !== 'gta'
   ? '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#1f5da8" stroke="#fff" stroke-width="3"/><path d="M20 8l8 20-8-4.5-8 4.5z" fill="#fff"/></svg>'
   : '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#141414" stroke="#fff" stroke-width="2.5"/><path d="M20 8l8 20-8-4.5-8 4.5z" fill="#fff"/></svg>';
-const playerSvg = ui => S.camMode === 'heading' ? arrowPlayerSvg(ui) : dotSvg(ui);
+const playerSvg = ui => (S.camMode === 'heading' || ui === 'gta') ? arrowPlayerSvg(ui) : dotSvg(ui);   // game styles: always the arrow in a circle
 // destination marker. Game styles: a plain glowing pink mission-style dot (n = stop number, drawn inside)
 const wpSvg = (c, ui = T().ui, n) => ui === 'gta'
   ? `<svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="15" fill="${c}" opacity=".35"/><circle cx="17" cy="17" r="11.5" fill="${c}" stroke="#fff" stroke-opacity=".85" stroke-width="2"/>` +
@@ -253,7 +253,7 @@ function ensureExtras(m, big) {
     paint: { 'line-color': T().c.route, 'line-width': big ? 7 : 4, 'line-opacity': 0.35 } }, before);
   m.addLayer({ id: 'route-case', type: 'line', source: 'route',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': T().c.routeCase, 'line-width': big ? 14 : 8 } }, before);
+    paint: { 'line-color': T().c.routeCase, 'line-width': T().ui === 'gta' ? (big ? 12 : 7) : (big ? 14 : 8) } }, before);
   m.addLayer({ id: 'route-line', type: 'line', source: 'route',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': legExpr(T()), 'line-width': big ? 9 : 5 } }, before);
@@ -368,7 +368,7 @@ $('picker').addEventListener('touchend', e => {
 // ---------- markers ----------
 const playerEl = document.createElement('div');
 playerEl.className = 'player'; playerEl.innerHTML = playerSvg(T().ui);
-function refreshPlayer() { playerEl.innerHTML = playerSvg(T().ui); playerEl.classList.toggle('dot', S.camMode !== 'heading'); $('radarPlayer').innerHTML = arrowPlayerSvg(T().ui); }
+function refreshPlayer() { playerEl.innerHTML = playerSvg(T().ui); playerEl.classList.toggle('dot', S.camMode !== 'heading' && T().ui !== 'gta'); $('radarPlayer').innerHTML = arrowPlayerSvg(T().ui); }
 const player = new maplibregl.Marker({ element: playerEl, rotationAlignment: 'map', pitchAlignment: 'map' });
 refreshPlayer();
 
@@ -385,19 +385,44 @@ function renderStops() {
   wpEl.innerHTML = wpSvg(t.ui === 'gta' ? t.c.route : legColour(S.stops.length, t));
   wpMiniEl.style.background = t.ui === 'gta' ? t.c.route : legColour(S.stops.length, t);
   S.stops.forEach((st, i) => {
-    const c = legColour(i, t), el = document.createElement('div'); el.className = 'wpMark stopMark'; el.innerHTML = wpSvg(c, t.ui, i + 1); el.title = st.name;
+    const c = legColour(i, t);
+    if (!blipAt(st.ll)) {
+    const el = document.createElement('div'); el.className = 'wpMark stopMark'; el.innerHTML = wpSvg(c, t.ui, i + 1); el.title = st.name;
     stopMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(st.ll).addTo(map));
+    }
     const me = document.createElement('div'); me.style.cssText = `width:10px;height:10px;border-radius:50%;background:${c};border:2px solid #fff`;
     stopMarkers.push(new maplibregl.Marker({ element: me }).setLngLat(st.ll).addTo(mini));
   });
   paintStopBar(); if (PC) renderDirStops();
+  markDestBlips();
+}
+// When the destination or a stop is one of your blips, keep the blip on show and put a cursor ring round it
+// in the route colour (like selecting something on the game map) instead of covering it with the waypoint dot.
+const blipAt = ll => S.blips.find(b => haversine(b.ll, ll) < 4);
+const ringSvg = (c, ui) => ui === 'gta'
+  ? `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="rgba(0,0,0,.5)" stroke-width="7" pathLength="100" stroke-dasharray="19 6" stroke-dashoffset="9.5"/>` +
+    `<circle cx="32" cy="32" r="26" fill="none" stroke="${c}" stroke-width="4" pathLength="100" stroke-dasharray="19 6" stroke-dashoffset="9.5" stroke-linecap="round"/></svg>`
+  : `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="25" fill="${c}" fill-opacity=".18" stroke="#fff" stroke-width="7"/><circle cx="32" cy="32" r="25" fill="none" stroke="${c}" stroke-width="4"/></svg>`;
+function markDestBlips() {
+  const t = T(), on = new Map();
+  if (S.dest) { const b = blipAt(S.dest.ll); if (b) on.set(b, t.ui === 'gta' ? t.c.route : legColour(S.stops.length, t)); }
+  S.stops.forEach((st, i) => { const b = blipAt(st.ll); if (b && !on.has(b)) on.set(b, legColour(i, t)); });
+  if (S.dest) { if (blipAt(S.dest.ll)) wpMarker.remove(); else wpMarker.setLngLat(S.dest.ll).addTo(map); }
+  for (const m of blipMarkers) {
+    const el = m.getElement(), b = el._blip; if (!b) continue;
+    let ring = el.querySelector('.blipRing');
+    const c = on.get(b);
+    if (!c) { ring?.remove(); el.classList.remove('isDest'); continue; }
+    if (!ring) { ring = document.createElement('div'); ring.className = 'blipRing'; el.prepend(ring); }
+    ring.innerHTML = ringSvg(c, t.ui); el.classList.add('isDest');
+  }
 }
 
 let blipMarkers = [];
 function renderBlips() {
   blipMarkers.forEach(m => m.remove()); blipMarkers = [];
   S.blips.forEach(b => {
-    const el = document.createElement('div'); el.className = 'blip'; el.innerHTML = blipSvg(b.type, b.color); el.title = b.name;
+    const el = document.createElement('div'); el.className = 'blip'; el.innerHTML = blipSvg(b.type, b.color); el.title = b.name; el._blip = b;
     el.addEventListener('click', ev => { ev.stopPropagation(); if (window.viPlace) window.viPlace.open({ name: b.name, sub: BLIP_TYPES[b.type]?.label || 'Your blip', ll: b.ll, kind: 'blip', blip: b }); else showCtx(map.project(b.ll), b.ll, b); });
     blipMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(b.ll).addTo(map));
     const me = document.createElement('div'); me.style.cssText = 'width:16px;height:16px'; me.innerHTML = blipSvg(b.type, b.color);
@@ -407,6 +432,7 @@ function renderBlips() {
     `<li data-i="${i}"><span class="bl">${blipSvg(b.type, b.color)}</span><span>${esc(b.name)}</span>` +
     `<button data-go="${i}" title="Route here">GO</button><button data-edit="${i}" title="Edit">EDIT</button></li>`).join('')
     : '<li class="empty">No blips yet.</li>';
+  markDestBlips();
 }
 $('blipList').addEventListener('click', e => {
   const go = e.target.closest('[data-go]'), ed = e.target.closest('[data-edit]'), li = e.target.closest('li[data-i]');
@@ -849,7 +875,7 @@ async function setDest(ll, name, keepStops) {
   window.viFx?.('waypoint');
   S.dest = { ll, name: name || 'Waypoint' };
   S.route = null; drawRoute(); renderStops();
-  wpMarker.setLngLat(ll).addTo(map); wpMini.setLngLat(ll).addTo(mini);
+  wpMini.setLngLat(ll).addTo(mini); markDestBlips();   // adds the waypoint dot, or a ring if it is one of your blips
   renderWp();
   if (PC) {
     openDirections();

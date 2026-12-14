@@ -799,3 +799,10 @@ body[data-ui=gta] .bubMark .tail{background:#ff81b4;width:12px;height:12px;left:
 body[data-ui=gta] .bub .ic.rb b{font:14px/14px 'Bebas Neue',sans-serif;background:#111;color:#fff;box-shadow:0 0 0 1px #fff}
 body.pc .bubMark{display:none}
 body[data-ui=gta] .bub{max-width:min(72vw,300px)}
+
+/* cursor ring round a blip that's the destination or a stop */
+.blip{position:relative}
+.blipRing{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;pointer-events:none}
+.blipRing svg{width:100%;height:100%;animation:blipRingIn .25s ease-out}
+@keyframes blipRingIn{from{transform:scale(1.35);opacity:0}to{transform:none;opacity:1}}
+.blip.isDest{z-index:2}
