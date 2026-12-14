@@ -164,6 +164,7 @@ const S = {
   theme: store.get(LS_STYLE, null), snap: null, limitAt: null,
   dest: null, stops: [], addingStop: false, route: null, stepIdx: 0, lastReroute: 0, routing: false, offCount: 0,
   blips: store.get(LS_KEY, []),
+  courseAt: null,                   // when GPS or the route last gave us a direction of travel
   camMode: 'north', from: null, ctxLngLat: null, ctxBlip: null, editing: null, camBusy: false, touching: false, zoomHold: 0, nextDist: null
 };
 
@@ -410,12 +411,13 @@ function onPos(p) {
   const first = !S.pos;
   S.pos = raw; S.acc = p.coords.accuracy;
   S.speed = (p.coords.speed != null && !isNaN(p.coords.speed)) ? p.coords.speed : S.speed;
-  if (p.coords.heading != null && !isNaN(p.coords.heading) && S.speed > 1.5) S.heading = p.coords.heading;
+  if (p.coords.heading != null && !isNaN(p.coords.heading) && S.speed > 1.5) { S.heading = p.coords.heading; S.courseAt = Date.now(); }
   // snap the arrow onto the route line when we're clearly on it (like a real sat nav)
   S.snap = S.route ? projectOnRoute(ll) : null;
   if (S.snap && S.snap.d < clamp(S.acc || 15, 15, 35)) {
     ll = S.snap.pt;
-    if (S.speed > 2) S.heading = S.snap.brg;
+    // on the route the arrow faces along it, moving or stopped at lights
+    if (S.speed > 2 || S.profile !== 'foot') { S.heading = S.snap.brg; S.courseAt = Date.now(); }
   }
   // teleport if the jump is huge (first fix, or GPS reacquired far away)
   const cur = glidePos(now);
@@ -451,12 +453,20 @@ function startLocation() {
 if (!PC) startLocation();
 else if (navigator.permissions?.query) navigator.permissions.query({ name: 'geolocation' }).then(r => { if (r.state === 'granted') { locateWanted = true; startLocation(); } }).catch(() => {});
 
-// compass heading when stopped or walking
+// Compass heading when walking, or before we've moved. Driving or cycling, the phone sits in a
+// mount (often magnetic, which throws the compass right off), so once GPS has given a direction
+// of travel we keep it while stopped at lights instead of trusting the compass.
+const COURSE_KEEP = 3 * 60 * 1000;
+function compassWanted() {
+  if (S.speed > 2.5) return false;
+  if (S.profile === 'foot') return true;
+  return !S.courseAt || Date.now() - S.courseAt > COURSE_KEEP;
+}
 function onOrient(e) {
   let h = null;
   if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
   else if (e.absolute && typeof e.alpha === 'number') h = 360 - e.alpha;
-  if (h == null || S.speed > 2.5) return;
+  if (h == null || !compassWanted()) return;
   const so = (screen.orientation && screen.orientation.angle) || 0;
   S.heading = (h + so + 360) % 360;
 }
