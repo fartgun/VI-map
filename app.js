@@ -982,7 +982,7 @@ function progress() {
   $('radarDist').textContent = `${fmtDist(remain)}  ·  ${fmtTime(eta)}  ·  ${hhmm}`;
   $('tripEta').textContent = hhmm + ' arrival';
   $('tripMeta').textContent = `${fmtTime(eta)} · ${fmtDist(remain)}`;
-  if (remain < 30) { toast('You have arrived at ' + S.dest.name, 4000); clearRoute(); }
+  if (remain < 30) { toast('You have arrived at ' + S.dest.name, 4000); if (S.navActive) window.viArrived?.(S.dest.name); clearRoute(); }
 }
 const idxCache = new WeakMap();
 function nearestIdx(coords, ll) {
@@ -1278,5 +1278,5 @@ if (PC) {
 
 window.__vimap = { S, map, mini, onPos, PC, T, setDest, clearRoute, openDialog, setFollow, saveBlips, BLIP_TYPES, blipSvg,
   doSearch, searchPlaces, hideResults, paintResults, setResults: r => { results = r; selIdx = -1; }, quickList, categorySearch, CHIPS, searchCentre,
-  haversine, fmtDist, fmtTime, toast, esc, remember, getRecents: () => recents, OVERPASS, startNav, setProfile, modeTimes, setCamMode, fitRoute, openPicker };   // handy for debugging in the console
+  haversine, fmtDist, fmtTime, toast, esc, remember, getRecents: () => recents, OVERPASS, startNav, stepText, setProfile, modeTimes, setCamMode, fitRoute, openPicker };   // handy for debugging in the console
 })();
