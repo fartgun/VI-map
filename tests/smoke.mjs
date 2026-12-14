@@ -240,6 +240,36 @@ async function checkMainRoads(browser, origin) {
   return problems;
 }
 
+// Driving: once GPS has given a direction of travel, a stop at the lights must not hand the
+// arrow over to the phone compass (magnetic mounts make it point the wrong way). Walking still
+// uses the compass. Mocked only.
+async function checkHeading(browser, origin) {
+  const problems = [];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London' });
+  await mockNetwork(ctx, origin, new Set());
+  await ctx.addInitScript(() => { try { localStorage.setItem('vimap.family.v1', '"standard"'); localStorage.setItem('vimap.view.v1', JSON.stringify({ c: [-3.4074, 53.3366], z: 15 })); } catch {} });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
+  await page.goto(origin + '/index.html', { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__vimap, null, { timeout: 20000 });
+  const run = profile => page.evaluate(p => {
+    const v = window.__vimap, fix = (spd, hd) => v.onPos({ coords: { latitude: 53.3366, longitude: -3.4074, accuracy: 5, speed: spd, heading: hd } });
+    v.S.profile = p; v.S.courseAt = null;
+    fix(13, 90);                       // driving east at about 30 mph
+    fix(0, null);                      // stopped at the lights
+    const ev = new Event('deviceorientationabsolute'); Object.assign(ev, { absolute: true, alpha: 360 - 200 });   // compass says 200
+    window.dispatchEvent(ev);
+    const ev2 = new Event('deviceorientation'); Object.assign(ev2, { absolute: true, alpha: 360 - 200 }); window.dispatchEvent(ev2);
+    return Math.round(v.S.heading);
+  }, profile);
+  const car = await run('car');
+  if (car !== 90) problems.push(`stopped while driving east, the arrow turned to the compass (${car} degrees, expected 90)`);
+  const foot = await run('foot');
+  if (foot !== 200) problems.push(`walking should follow the compass when stopped (${foot} degrees, expected 200)`);
+  await ctx.close();
+  return problems;
+}
+
 // Every font folder needs all 256 glyph ranges, or MapLibre drops whole tiles.
 async function checkFonts() {
   const problems = [];
@@ -270,6 +300,9 @@ if (!LIVE) {
   let mr; try { mr = await checkMainRoads(browser, origin); } catch (e) { mr = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(mr.length ? `FAIL  main roads\n      ${mr.join('\n      ')}` : 'ok    main roads (default route sticks to A/B roads)');
   failed += mr.length ? 1 : 0;
+  let hd; try { hd = await checkHeading(browser, origin); } catch (e) { hd = [`test crashed: ${e.message.split('\n')[0]}`]; }
+  console.log(hd.length ? `FAIL  heading at stops\n      ${hd.join('\n      ')}` : 'ok    heading at stops (GPS course kept, walking uses compass)');
+  failed += hd.length ? 1 : 0;
 }
 for (const dev of DEVICES) for (const style of STYLES) {
   let r;
