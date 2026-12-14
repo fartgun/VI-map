@@ -108,6 +108,10 @@ function findTarget(pt) {
   }
   return best;
 }
+window.viFind = findTarget;
+const curOn = () => window.viDetails ? window.viDetails.crosshair : isGta();
+const sheetUp = () => /\b(placeOpen|detailsOpen|searching|picking|pickHome)\b/.test(document.body.className);
+const openT = t => window.viPlace?.open({ name: t.name, sub: t.sub, ll: t.ll, kind: t.kind, props: t.data, blip: t.kind === 'blip' ? t.data : null });
 const keyOf = t => t ? t.kind + ':' + t.name + ':' + t.ll.map(v => v.toFixed(5)).join(',') : '';
 
 function place(x, y) { cur.style.transform = `translate(${x}px, ${y}px)`; }
@@ -124,22 +128,22 @@ function setTarget(t) {
 if (PC) {
   const box = map.getCanvasContainer();
   box.addEventListener('mousemove', e => {
-    if (!isGta()) return;
+    if (!curOn()) { mouse = null; return; }
     const r = box.getBoundingClientRect(); mouse = { x: e.clientX - r.left, y: e.clientY - r.top };
   });
   box.addEventListener('mouseleave', () => { mouse = null; });
   map.on('click', e => {
-    if (!isGta()) return;
     const t = findTarget(e.point);
-    if (t && t.kind === 'waypoint') { V.clearRoute(); return; }        // click the waypoint again to remove it
-    window.viFx('select');
-    if (t) V.setDest(t.ll, t.name); else V.setDest(e.lngLat.toArray(), 'Waypoint');
+    if (t && t.kind === 'waypoint') { if (curOn()) V.clearRoute(); return; }   // click the waypoint again to remove it
+    if (t) { window.viFx('select'); openT(t); return; }                         // any style: click a place for its card
+    if (window.viPlace?.isOpen()) { window.viPlace.close(); return; }
+    if (curOn() && isGta()) { window.viFx('select'); V.setDest(e.lngLat.toArray(), 'Waypoint'); }
   });
 }
 
 // PC: clicks that land on a blip or the waypoint pin (they sit above the map) act like the cursor too
 if (PC) document.addEventListener('click', e => {
-  if (!isGta()) return;
+  if (!curOn()) return;
   const wp = e.target.closest('.wpMark'), bl = e.target.closest('#map .blip');
   if (!wp && !bl) return;
   e.stopPropagation(); e.preventDefault();
@@ -147,7 +151,7 @@ if (PC) document.addEventListener('click', e => {
   const t = mouse && findTarget(mouse);
   if (t && t.kind === 'waypoint') { V.clearRoute(); return; }
   window.viFx('select');
-  if (t) V.setDest(t.ll, t.name);
+  if (t) openT(t);
 }, true);
 
 // phone: fixed centre cursor while browsing, plus a GTA info card
@@ -156,6 +160,7 @@ function cardShow(t) {
   const k = t ? keyOf(t) : 'free';
   if (k === cardFor && !$('selCard').hidden) return;
   cardFor = k;
+  $('selCard').classList.toggle('info', !!(t && t.kind !== 'waypoint'));
   $('scName').textContent = t ? t.name : 'Unmarked location';
   $('scType').textContent = t ? t.sub : `${c[1].toFixed(4)}, ${c[0].toFixed(4)}`;
   $('scWp').textContent = t && t.kind === 'waypoint' ? 'REMOVE WAYPOINT' : 'SET WAYPOINT';
@@ -168,19 +173,22 @@ $('scWp').addEventListener('click', () => {
   window.viFx('select');
   V.setDest(t ? t.ll : c, t ? t.name : 'Waypoint');
 });
+$('selCard').querySelector('.sc-t').addEventListener('click', () => { if (target && target.kind !== 'waypoint') { window.viFx('select'); openT(target); } });
 $('scBlip').addEventListener('click', () => { window.viFx('select'); const t = target; V.openDialog(null, t ? t.ll : map.getCenter().toArray()); });
 if (!PC) {
   // tapping a place glides it under the cursor
   map.on('click', e => {
-    if (!isGta() || S.follow || S.mode === 'pause') return;
+    if (S.mode === 'pause') return;
     const t = findTarget(e.point);
-    if (t) { window.viFx('select'); map.easeTo({ center: t.ll, duration: 350 }); }
+    if (!t) { window.viPlace?.close(); return; }
+    if (t.kind === 'waypoint') return;
+    window.viFx('select'); openT(t);
   });
 }
 
 // one loop keeps the cursor and card in sync
 function loop() {
-  const gta = isGta();
+  const gta = curOn();
   document.body.classList.toggle('gtacur', gta && PC);
   if (!gta) { cur.hidden = true; $('selCard').hidden = true; if (target) setTarget(null); requestAnimationFrame(loop); return; }
   if (PC) {
@@ -190,8 +198,9 @@ function loop() {
       cur.hidden = false; const p = t ? t.pt : mouse; place(p.x, p.y);
     }
   } else {
-    const browsing = !S.follow && S.mode !== 'pause' && document.body.classList.contains('phone') && !document.body.classList.contains('picking');
-    cur.hidden = !browsing; $('selCard').hidden = !browsing;
+    const browsing = !S.follow && S.mode !== 'pause' && document.body.classList.contains('phone') && !sheetUp() && !document.body.classList.contains('routing');
+    cur.hidden = !browsing && !document.body.classList.contains('pickHome'); $('selCard').hidden = !browsing;
+    if (!browsing && document.body.classList.contains('pickHome')) { const c = map.project(map.getCenter()); place(c.x, c.y); }
     if (browsing) {
       const c = map.project(map.getCenter()); const t = findTarget(c); setTarget(t);
       const p = t ? t.pt : c; place(p.x, p.y); cardShow(t);

@@ -1,0 +1,492 @@
+// Place cards, Map Details, phone home sheet, voice search. Works in every map style.
+(() => {
+'use strict';
+const V = window.__vimap; if (!V) return;
+const { S, map, PC } = V;
+const $ = id => document.getElementById(id);
+const esc = V.esc;
+const store = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" ${extra}><path d="${d}" fill="currentColor" fill-rule="evenodd"/></svg>`;
+const IC = {
+  dir: 'M21.7 11.3l-9-9a1 1 0 00-1.4 0l-9 9a1 1 0 000 1.4l9 9a1 1 0 001.4 0l9-9a1 1 0 000-1.4zM14 14.5V12h-4v3H8v-4a1 1 0 011-1h5V7.5l3.5 3.5z',
+  phone: 'M6.6 10.8a15.1 15.1 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.57 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1z',
+  save: 'M6 3h12a1 1 0 011 1v17l-7-4-7 4V4a1 1 0 011-1zm1 2v12.6l5-2.9 5 2.9V5z',
+  saved: 'M6 3h12a1 1 0 011 1v17l-7-4-7 4V4a1 1 0 011-1z',
+  share: 'M12 2.6l4.7 4.7-1.4 1.4L13 6.4V15h-2V6.4L8.7 8.7 7.3 7.3zM5 11h3v2H6v7h12v-7h-2v-2h3a1 1 0 011 1v9a1 1 0 01-1 1H5a1 1 0 01-1-1v-9a1 1 0 011-1z',
+  web: 'M12 2a10 10 0 110 20 10 10 0 010-20zm-1.5 2.2A8 8 0 004.1 11H8a15 15 0 012.5-6.8zm3 0A15 15 0 0116 11h3.9a8 8 0 00-6.4-6.8zM10 11h4a13 13 0 00-2-6 13 13 0 00-2 6zm-5.9 2a8 8 0 006.4 6.8A15 15 0 018 13zm5.9 0a13 13 0 002 6 13 13 0 002-6zm6 0a15 15 0 01-2.5 6.8 8 8 0 006.4-6.8z',
+  x: 'M6.4 5l5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z',
+  mic: 'M12 2a3 3 0 013 3v6a3 3 0 01-6 0V5a3 3 0 013-3zM5 10h2a5 5 0 0010 0h2a7 7 0 01-6 6.9V20h3v2H8v-2h3v-3.1A7 7 0 015 10z',
+  globe: 'M12 2a10 10 0 110 20 10 10 0 010-20zm-1.5 2.2A8 8 0 004.1 11H8a15 15 0 012.5-6.8zm3 0A15 15 0 0116 11h3.9a8 8 0 00-6.4-6.8zM10 11h4a13 13 0 00-2-6 13 13 0 00-2 6zm-5.9 2a8 8 0 006.4 6.8A15 15 0 018 13zm5.9 0a13 13 0 002 6 13 13 0 002-6zm6 0a15 15 0 01-2.5 6.8 8 8 0 006.4-6.8z',
+  layers: 'M12 2l10 5-10 5L2 7zm-7.5 8.6L12 14.4l7.5-3.8L22 12l-10 5-10-5zm0 5L12 19.4l7.5-3.8L22 17l-10 5-10-5z',
+  clock: 'M12 2a10 10 0 110 20 10 10 0 010-20zm0 2a8 8 0 100 16 8 8 0 000-16zm-1 3h2v5.4l3.6 2.1-1 1.7L11 13.6z',
+  pin: 'M12 2a7 7 0 017 7c0 5-7 13-7 13S5 14 5 9a7 7 0 017-7zm0 4.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z',
+  home: 'M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z',
+  work: 'M9 3h6a2 2 0 012 2v2h3a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V9a2 2 0 012-2h3V5a2 2 0 012-2zm0 2v2h6V5z',
+  back: 'M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z'
+};
+
+// ============ settings: Map Details ============
+const LS_D = 'vimap.details.v1';
+const D = Object.assign({ crosshair: true, places: true, b3d: true, transit: false, bike: false, parking: false, saved: true, lights: false, limit: true }, store.get(LS_D, {}));
+window.viDetails = D;
+const saveD = () => store.set(LS_D, D);
+
+// ============ opening hours (common OSM formats) ============
+const DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+function parseHours(oh) {
+  if (!oh) return null;
+  oh = oh.trim();
+  if (oh === '24/7') return Array.from({ length: 7 }, () => [[0, 1440]]);
+  const week = Array.from({ length: 7 }, () => null);
+  for (let rule of oh.split(';')) {
+    rule = rule.trim(); if (!rule) continue;
+    const m = rule.match(/^((?:(?:Mo|Tu|We|Th|Fr|Sa|Su|PH)(?:\s*-\s*(?:Mo|Tu|We|Th|Fr|Sa|Su))?\s*,?\s*)+)?\s*(.*)$/);
+    if (!m) return null;
+    let days = [];
+    if (m[1]) {
+      for (const part of m[1].split(',')) {
+        const p = part.trim(); if (!p || p === 'PH') continue;
+        const [a, b] = p.split('-').map(x => DAYS.indexOf(x.trim()));
+        if (a < 0) return null;
+        if (b == null || isNaN(b)) days.push(a); else for (let d = a; ; d = (d + 1) % 7) { days.push(d); if (d === b) break; }
+      }
+      if (!days.length) continue;         // a public-holiday-only rule
+    } else days = [0, 1, 2, 3, 4, 5, 6];
+    const t = m[2].trim();
+    let iv = [];
+    if (/^(off|closed)$/i.test(t)) iv = [];
+    else if (t === '24/7' || t === '00:00-24:00') iv = [[0, 1440]];
+    else {
+      for (const r of t.split(',')) {
+        const x = r.trim().match(/^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\+?$/);
+        if (!x) return null;
+        const s = +x[1] * 60 + +x[2]; let e = +x[3] * 60 + +x[4]; if (e <= s) e += 1440;
+        iv.push([s, e]);
+      }
+    }
+    for (const d of days) week[d] = iv;
+  }
+  return week.map(w => w || []);
+}
+const hhmm = m => { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+function hoursStatus(oh) {
+  const w = parseHours(oh); if (!w) return null;
+  const now = new Date(), d = (now.getDay() + 6) % 7, t = now.getHours() * 60 + now.getMinutes();
+  // open now? (today, or a late shift carried over from yesterday)
+  for (const [s, e] of w[d]) if (t >= s && t < e) return { open: true, text: e - s >= 1440 ? 'Open 24 hours' : 'Closes ' + hhmm(e) };
+  for (const [s, e] of w[(d + 6) % 7]) if (e > 1440 && t < e - 1440) return { open: true, text: 'Closes ' + hhmm(e) };
+  for (let k = 0; k < 7; k++) {
+    const dd = (d + k) % 7;
+    const next = w[dd].map(i => i[0]).filter(s => k > 0 || s > t).sort((a, b) => a - b)[0];
+    if (next != null) return { open: false, text: 'Opens ' + (k === 0 ? '' : k === 1 ? 'tomorrow ' : DAY_NAMES[dd] + ' ') + hhmm(next) };
+  }
+  return { open: false, text: 'Closed' };
+}
+window.viHours = hoursStatus;   // for tests
+
+// ============ extra details from OpenStreetMap (hours, phone, website, photo) ============
+let opIdx = 0;
+async function overpass(q, signal) {
+  const L = V.OVERPASS;
+  for (let i = 0; i < L.length; i++) {
+    try {
+      const r = await fetch(L[opIdx] + '?data=' + encodeURIComponent(q), { signal });
+      if (r.ok) return await r.json();
+    } catch (e) { if (e.name === 'AbortError') throw e; }
+    opIdx = (opIdx + 1) % L.length;
+  }
+  return null;
+}
+const detailCache = new Map();
+async function placeTags(p, signal) {
+  const k = p.name + p.ll.map(v => v.toFixed(4));
+  if (detailCache.has(k)) return detailCache.get(k);
+  const nm = p.name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const q = `[out:json][timeout:8];nwr(around:80,${p.ll[1]},${p.ll[0]})["name"="${nm}"];out tags center 3;`;
+  const j = await overpass(q, signal);
+  const el = j?.elements?.sort((a, b) => Object.keys(b.tags || {}).length - Object.keys(a.tags || {}).length)[0];
+  const tags = el?.tags || null;
+  detailCache.set(k, tags);
+  return tags;
+}
+async function photoFor(tags, signal) {
+  if (!tags) return null;
+  const file = (tags.wikimedia_commons || '').match(/^File:(.+)/)?.[1];
+  if (file) return `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=640`;
+  if (/^https:\/\/upload\.wikimedia\.org\//.test(tags.image || '')) return tags.image;
+  if (tags.wikidata) {
+    try {
+      const j = await (await fetch(`https://www.wikidata.org/wiki/Special:EntityData/${tags.wikidata}.json`, { signal })).json();
+      const f = j.entities?.[tags.wikidata]?.claims?.P18?.[0]?.mainsnak?.datavalue?.value;
+      if (f) return `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(f)}?width=640`;
+    } catch (e) { if (e.name === 'AbortError') throw e; }
+  }
+  return null;
+}
+const addrOf = t => t && [[t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '), t['addr:city'] || t['addr:town'] || t['addr:village'], t['addr:postcode']].filter(Boolean).join(', ');
+
+// ============ place sheet ============
+const sheet = document.createElement('section');
+sheet.id = 'placeSheet'; sheet.hidden = true;
+sheet.innerHTML = `<div class="grab"></div>
+  <div class="ps-head"><div><h2 id="psName"></h2><small id="psType"></small></div><button class="ps-x" id="psClose" aria-label="Close">${svg(IC.x)}</button></div>
+  <div class="ps-stats"><div class="ps-stat" id="psHours" hidden></div><div class="ps-stat" id="psDist" hidden></div></div>
+  <div id="psAddr" class="ps-line" hidden></div>
+  <a id="psWeb" class="ps-line ps-link" target="_blank" rel="noopener" hidden></a>
+  <div id="psPhoto" hidden></div>
+  <div class="ps-acts">
+    <button id="psGo" class="ps-main">${svg(IC.dir)}<span></span></button>
+    <button id="psCall" class="ps-round" title="Call" hidden>${svg(IC.phone)}</button>
+    <button id="psSave" class="ps-round" title="Save as a blip">${svg(IC.save)}</button>
+    <button id="psShare" class="ps-round" title="Share">${svg(IC.share)}</button>
+  </div>
+  <p id="psSrc" class="ps-src"></p>`;
+document.body.appendChild(sheet);
+let cur = null, detAbort = null, pin = null;
+
+function distText(ll) {
+  const from = S.pos || (PC ? null : null);
+  return from ? V.fmtDist(V.haversine(from, ll)) : null;
+}
+function open(p) {
+  if (!p || !p.ll) return;
+  closeDetails(); V.hideResults(); endSearch();
+  cur = p;
+  document.body.classList.add('placeOpen');
+  $('psName').textContent = p.name || 'Dropped pin';
+  $('psType').textContent = p.sub || '';
+  $('psGo').querySelector('span').textContent = PC ? 'Directions' : 'Get Directions';
+  const d = distText(p.ll);
+  $('psDist').hidden = !d; if (d) $('psDist').innerHTML = `<b>${esc(d)}</b><small>Distance</small>`;
+  $('psHours').hidden = true; $('psAddr').hidden = true; $('psPhoto').hidden = true; $('psCall').hidden = true; $('psWeb').hidden = true;
+  $('psSrc').textContent = '';
+  const isBlip = !!p.blip;
+  $('psSave').innerHTML = svg(isBlip ? IC.saved : IC.save); $('psSave').title = isBlip ? 'Edit blip' : 'Save as a blip';
+  $('psSave').classList.toggle('on', isBlip);
+  sheet.hidden = false;
+  requestAnimationFrame(() => sheet.classList.add('up'));
+  // show the place above the sheet
+  if (!PC) { V.setFollow(false); map.easeTo({ center: p.ll, padding: { top: 0, bottom: Math.round(sheet.offsetHeight * 0.9), left: 0, right: 0 }, duration: 450 }); }
+  else { map.easeTo({ center: p.ll, padding: { left: 420, top: 0, right: 0, bottom: 0 }, duration: 450 }); }
+  showPin(p.ll);
+  // extra details from OSM, when it's a real named place
+  detAbort?.abort(); detAbort = new AbortController();
+  if (p.kind !== 'blip' && p.name && !/^(Waypoint|Dropped pin|Unmarked location)$/.test(p.name)) loadDetails(p, detAbort.signal);
+}
+async function loadDetails(p, signal) {
+  try {
+    const t = await placeTags(p, signal);
+    if (cur !== p || !t) return;
+    const hs = hoursStatus(t.opening_hours);
+    if (hs) { $('psHours').innerHTML = `<b class="${hs.open ? 'open' : 'shut'}">${hs.open ? 'Open' : 'Closed'}</b><small>${esc(hs.text)}</small>`; $('psHours').hidden = false; }
+    else if (t.opening_hours) { $('psHours').innerHTML = `<b>Hours</b><small>${esc(t.opening_hours.slice(0, 40))}</small>`; $('psHours').hidden = false; }
+    const a = addrOf(t); if (a) { $('psAddr').innerHTML = svg(IC.pin) + esc(a); $('psAddr').hidden = false; }
+    const tel = t.phone || t['contact:phone']; if (tel) { $('psCall').hidden = false; $('psCall').dataset.tel = tel.split(';')[0].trim(); }
+    const web = t.website || t['contact:website']; if (web && /^https?:\/\//.test(web)) { $('psWeb').hidden = false; $('psWeb').href = web; $('psWeb').innerHTML = svg(IC.web) + esc(web.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').slice(0, 40)); }
+    if (!p.sub) $('psType').textContent = (t.shop || t.amenity || t.tourism || t.leisure || '').replace(/_/g, ' ');
+    $('psSrc').textContent = 'Details from OpenStreetMap';
+    const ph = await photoFor(t, signal);
+    if (cur === p && ph) { $('psPhoto').innerHTML = `<img src="${esc(ph)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.hidden=true">`; $('psPhoto').hidden = false; }
+  } catch (e) { /* details are a bonus: the card still works without them */ }
+}
+function close() {
+  if (!cur && sheet.hidden) return;
+  cur = null; detAbort?.abort();
+  sheet.classList.remove('up'); document.body.classList.remove('placeOpen');
+  setTimeout(() => { if (!cur) sheet.hidden = true; }, 220);
+  hidePin();
+}
+let pinM = null;
+function showPin(ll) {
+  if (!pinM) { const el = document.createElement('div'); el.className = 'selPin'; pinM = new maplibregl.Marker({ element: el, anchor: 'bottom' }); }
+  pinM.setLngLat(ll).addTo(map);
+}
+function hidePin() { pinM?.remove(); }
+$('psClose').onclick = () => { window.viFx?.('close'); close(); };
+$('psGo').onclick = () => {
+  const p = cur; if (!p) return; window.viFx?.('select');
+  close(); V.setDest(p.ll, p.name);
+};
+$('psCall').onclick = () => { location.href = 'tel:' + $('psCall').dataset.tel.replace(/\s/g, ''); };
+$('psSave').onclick = () => {
+  const p = cur; if (!p) return;
+  if (p.blip) V.openDialog(p.blip); else V.openDialog(null, p.ll, { name: (p.name || '').slice(0, 40) });
+};
+$('psShare').onclick = async () => {
+  const p = cur; if (!p) return;
+  const url = `https://www.openstreetmap.org/?mlat=${p.ll[1].toFixed(5)}&mlon=${p.ll[0].toFixed(5)}#map=18/${p.ll[1].toFixed(5)}/${p.ll[0].toFixed(5)}`;
+  try { if (navigator.share) { await navigator.share({ title: p.name, text: p.name, url }); return; } } catch { return; }
+  try { await navigator.clipboard.writeText(`${p.name} ${url}`); V.toast('Link copied'); } catch { V.toast(url, 5000); }
+};
+// drag the sheet down to close (phone)
+(() => {
+  let y0 = null;
+  sheet.addEventListener('touchstart', e => { if (e.target.closest('button')) return; y0 = e.touches[0].clientY; }, { passive: true });
+  sheet.addEventListener('touchmove', e => { if (y0 == null) return; const dy = Math.max(0, e.touches[0].clientY - y0); sheet.style.transform = `translateY(${dy}px)`; }, { passive: true });
+  sheet.addEventListener('touchend', e => {
+    if (y0 == null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null; sheet.style.transform = '';
+    if (dy > 80) close();
+  });
+})();
+window.viPlace = { open, close, isOpen: () => !!cur };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); closeDetails(); } });
+
+// ============ globe (style) + layers (Map Details) buttons ============
+$('styleBtn').innerHTML = svg(IC.globe); $('styleBtn').title = 'Map style (S)';
+const detBtn = document.createElement('button');
+detBtn.id = 'detailsBtn'; detBtn.className = 'fab round'; detBtn.title = 'Map details (L)'; detBtn.innerHTML = svg(IC.layers);
+$('styleBtn').after(detBtn);
+
+const TILES = [
+  ['places', 'Places', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><path d="M0 40h64M24 0v64" stroke="#9aa3b2" stroke-width="7"/><path d="M41 12a9 9 0 019 9c0 7-9 17-9 17s-9-10-9-17a9 9 0 019-9z" fill="#ff6fa8" stroke="#111" stroke-width="2"/><circle cx="41" cy="21" r="3.4" fill="#111"/></svg>`],
+  ['b3d', '3D Buildings', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><path d="M12 48V26l12-6 12 6v22z" fill="#7f9ce8"/><path d="M24 20v28M36 48V30l10-5 8 4v19z" fill="#5d79c6"/><path d="M12 26l12-6 12 6-12 6z" fill="#a9bdf2"/><path d="M0 52h64" stroke="#9aa3b2" stroke-width="5"/></svg>`],
+  ['transit', 'Public Transport', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><path d="M0 46l64-12M0 54l64-12" stroke="#6fc3ff" stroke-width="4"/><rect x="14" y="10" width="36" height="26" rx="8" fill="#e8eefc" stroke="#111" stroke-width="2.5"/><path d="M18 16h28v8H18z" fill="#3b4250"/><circle cx="22" cy="30" r="2.5" fill="#111"/><circle cx="42" cy="30" r="2.5" fill="#111"/></svg>`],
+  ['bike', 'Bicycle', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><path d="M40 0v64M0 40h64" stroke="#5be36a" stroke-width="4"/><circle cx="18" cy="42" r="9" fill="#e8eefc" stroke="#111" stroke-width="2.5"/><circle cx="40" cy="42" r="9" fill="#e8eefc" stroke="#111" stroke-width="2.5"/><path d="M18 42l8-14h10l4 14M26 28l-3-6" stroke="#111" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="34" cy="17" r="4" fill="#e8eefc" stroke="#111" stroke-width="2"/></svg>`],
+  ['parking', 'Parking', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><path d="M44 10v54M54 10v54" stroke="#f2c84b" stroke-width="3"/><circle cx="24" cy="24" r="15" fill="#fff" stroke="#111" stroke-width="3"/><path d="M19 33V15h7a5.5 5.5 0 010 11h-7" stroke="#111" stroke-width="4" fill="none"/></svg>`],
+  ['lights', 'Traffic Lights', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><path d="M34 0v64M0 40h64" stroke="#9aa3b2" stroke-width="6"/><rect x="12" y="8" width="16" height="40" rx="8" fill="#e8eefc" stroke="#111" stroke-width="2.5"/><circle cx="20" cy="17" r="4.5" fill="#ef4040"/><circle cx="20" cy="28" r="4.5" fill="#f5c623"/><circle cx="20" cy="39" r="4.5" fill="#3cd86a"/></svg>`],
+  ['saved', 'Saved Blips', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><path d="M36 0v64M36 30h28" stroke="#9aa3b2" stroke-width="6"/><path d="M12 10h18v26l-9-6-9 6z" fill="#e8eefc" stroke="#111" stroke-width="2.5"/><path d="M21 40l6 14h-12z" fill="#2f8cff"/></svg>`],
+  ['limit', 'Speed Limit', `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3b4250"/><circle cx="32" cy="32" r="20" fill="#fff" stroke="#d4202a" stroke-width="6"/><text x="32" y="40" text-anchor="middle" font-family="Arial" font-weight="700" font-size="20" fill="#111">30</text></svg>`]
+];
+const det = document.createElement('section');
+det.id = 'detailsSheet'; det.hidden = true;
+det.innerHTML = `<div class="grab"></div>
+  <div class="ps-head"><div><h2>Map Details</h2></div><button class="ps-x" id="detClose" aria-label="Close">${svg(IC.x)}</button></div>
+  <div class="det-grid">${TILES.map(([k, l, art]) => `<button class="det-tile" data-k="${k}"><span class="art">${art}</span><span class="lbl">${l}</span></button>`).join('')}</div>
+  <div class="det-rows">
+    <label class="det-row"><span class="ic">${svg('M12 2a10 10 0 110 20 10 10 0 010-20zm0 2.2a7.8 7.8 0 100 15.6 7.8 7.8 0 000-15.6zM11 1h2v5h-2zm0 17h2v5h-2zM1 11h5v2H1zm17 0h5v2h-5z')}</span><span class="t">Crosshair<small>Snap to places with a cursor</small></span><input type="checkbox" id="detCross"><i class="sw"></i></label>
+    <label class="det-row" id="detSoundRow"><span class="ic">${svg('M3 9h4l5-4v14l-5-4H3zm13.5 3a4.5 4.5 0 00-2.5-4v8a4.5 4.5 0 002.5-4zM14 3.2v2.1a7 7 0 010 13.4v2.1a9 9 0 000-17.6z')}</span><span class="t">Map sounds<small>GTA VI style only</small></span><input type="checkbox" id="detSound"><i class="sw"></i></label>
+  </div>
+  <p class="ps-src">Live traffic needs a paid data feed, so it isn't included yet.</p>`;
+document.body.appendChild(det);
+function paintDetails() {
+  det.querySelectorAll('.det-tile').forEach(b => b.classList.toggle('on', !!D[b.dataset.k]));
+  $('detCross').checked = !!D.crosshair;
+  $('detSound').checked = store.get('vimap.sound.v1', true) !== false;
+}
+function openDetails() {
+  close(); V.hideResults(); endSearch();
+  paintDetails(); det.hidden = false; document.body.classList.add('detailsOpen');
+  requestAnimationFrame(() => det.classList.add('up')); window.viFx?.('open');
+}
+function closeDetails() {
+  if (det.hidden) return;
+  det.classList.remove('up'); document.body.classList.remove('detailsOpen');
+  setTimeout(() => { if (!det.classList.contains('up')) det.hidden = true; }, 220);
+}
+detBtn.onclick = () => det.hidden ? openDetails() : (window.viFx?.('close'), closeDetails());
+$('detClose').onclick = () => { window.viFx?.('close'); closeDetails(); };
+det.addEventListener('click', e => {
+  const t = e.target.closest('.det-tile'); if (!t) return;
+  D[t.dataset.k] = !D[t.dataset.k]; saveD(); paintDetails(); applyDetails(); window.viFx?.('select');
+});
+$('detCross').onchange = e => { D.crosshair = e.target.checked; saveD(); window.viFx?.('select'); };
+$('detSound').onchange = () => { $('soundBtn').click(); setTimeout(paintDetails, 0); };
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea')) return;
+  if (e.key === 'l' || e.key === 'L') detBtn.click();
+});
+map.on('click', () => { if (!det.hidden) closeDetails(); });
+
+// ============ apply details to the map ============
+const vis = (id, on) => { try { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); } catch {} };
+const T = () => V.T();
+function ensureLayers() {
+  let st; try { st = map.getStyle(); } catch { return; } if (!st?.layers?.length || !map.getSource('omt')) return;
+  const beforeLabels = map.getLayer('road-label') ? 'road-label' : undefined;
+  const c = T().c || {};
+  try {
+    if (!map.getLayer('x-bike')) map.addLayer({ id: 'x-bike', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 12,
+      filter: ['any', ['==', ['get', 'subclass'], 'cycleway'], ['match', ['get', 'bicycle'], ['designated'], true, false]],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#2fbf4a', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.4, 17, 4.5], 'line-dasharray': [3, 1.2] } }, beforeLabels);
+    if (!map.getLayer('x-rail')) map.addLayer({ id: 'x-rail', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 8,
+      filter: ['all', ['match', ['get', 'class'], ['rail', 'transit'], true, false], ['!', ['has', 'service']]],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#3d8bff', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.5, 16, 5] } }, beforeLabels);
+    const sym = (id, test, minz) => {
+      if (map.getLayer(id)) return;
+      map.addLayer({ id, type: 'symbol', source: 'omt', 'source-layer': 'poi', minzoom: minz, filter: test,
+        layout: { 'icon-image': ['concat', 'poi-', ['get', 'class'], '-', ['coalesce', ['get', 'subclass'], '']], 'icon-size': 0.8,
+          'icon-allow-overlap': false, 'text-field': ['get', 'name'], 'text-font': [T().font || 'Inter Regular'], 'text-size': 11,
+          'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8,
+          ...(T().upper ? { 'text-transform': 'uppercase' } : {}) },
+        paint: { 'text-color': c.label || '#333', 'text-halo-color': c.halo || '#fff', 'text-halo-width': 1.4 } });
+    };
+    sym('x-transit', ['match', ['get', 'class'], ['bus', 'railway', 'aerialway', 'ferry_terminal'], true, false], 14);
+    sym('x-parking', ['match', ['get', 'class'], ['parking'], true, false], 14);
+    if (!map.getSource('x-lights')) map.addSource('x-lights', { type: 'geojson', data: lightsData() });
+    if (!map.hasImage('x-light')) map.addImage('x-light', lightIcon(), { pixelRatio: 2 });
+    if (!map.getLayer('x-lights')) map.addLayer({ id: 'x-lights', type: 'symbol', source: 'x-lights', minzoom: 14,
+      layout: { 'icon-image': 'x-light', 'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.6, 18, 1], 'icon-allow-overlap': true } });
+  } catch (e) { /* style still loading; try again on the next styledata */ }
+  applyDetails();
+}
+function applyDetails() {
+  ['poi-15', 'poi-16', 'poi-17'].forEach(id => vis(id, D.places));
+  vis('buildings-3d', D.b3d);
+  vis('x-bike', D.bike); vis('x-rail', D.transit); vis('x-transit', D.transit); vis('x-parking', D.parking);
+  vis('x-lights', D.lights);
+  document.body.classList.toggle('hideBlips', !D.saved);
+  document.body.classList.toggle('noLimit', !D.limit);
+  if (D.lights) loadLights();
+}
+map.on('styledata', () => { if (!map.getLayer('x-bike') || !map.getLayer('x-lights')) ensureLayers(); });
+map.on('load', ensureLayers);
+if (map.isStyleLoaded()) ensureLayers();
+
+// traffic lights from OpenStreetMap, fetched per area as you browse
+const lightCells = new Map(); let lightFeats = [];
+function lightsData() { return { type: 'FeatureCollection', features: lightFeats }; }
+function lightIcon() {
+  const cv = document.createElement('canvas'); cv.width = 28; cv.height = 52; const g = cv.getContext('2d');
+  g.fillStyle = '#f4f6fb'; g.strokeStyle = '#111'; g.lineWidth = 3;
+  g.beginPath(); g.roundRect(3, 2, 22, 48, 9); g.fill(); g.stroke();
+  [['#ef4040', 13], ['#f5c623', 26], ['#3cd86a', 39]].forEach(([col, y]) => { g.fillStyle = col; g.beginPath(); g.arc(14, y, 5.5, 0, 7); g.fill(); });
+  return g.getImageData(0, 0, 28, 52);
+}
+let lightT;
+function loadLights() {
+  clearTimeout(lightT);
+  lightT = setTimeout(async () => {
+    if (!D.lights || map.getZoom() < 14) return;
+    const b = map.getBounds(), cell = 0.02;
+    const cells = [];
+    for (let x = Math.floor(b.getWest() / cell); x <= Math.floor(b.getEast() / cell); x++)
+      for (let y = Math.floor(b.getSouth() / cell); y <= Math.floor(b.getNorth() / cell); y++) {
+        const k = x + ',' + y; if (!lightCells.has(k)) cells.push([x, y, k]);
+      }
+    for (const [x, y, k] of cells.slice(0, 6)) {
+      lightCells.set(k, 'loading');
+      const bb = `${(y * cell).toFixed(3)},${(x * cell).toFixed(3)},${((y + 1) * cell).toFixed(3)},${((x + 1) * cell).toFixed(3)}`;
+      const j = await overpass(`[out:json][timeout:10];node["highway"="traffic_signals"](${bb});out;`).catch(() => null);
+      if (!j) { lightCells.delete(k); continue; }
+      lightCells.set(k, true);
+      for (const n of j.elements || []) lightFeats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [n.lon, n.lat] }, properties: {} });
+      map.getSource('x-lights')?.setData(lightsData());
+    }
+  }, 500);
+}
+map.on('moveend', () => { if (D.lights) loadLights(); });
+
+// ============ voice search ============
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const mic = document.createElement('button');
+mic.id = 'micBtn'; mic.type = 'button'; mic.title = 'Search by voice'; mic.innerHTML = svg(IC.mic);
+$('search').after(mic);
+if (!SR) mic.hidden = true;
+let rec = null;
+mic.onclick = () => {
+  if (rec) { rec.stop(); return; }
+  try {
+    rec = new SR(); rec.lang = navigator.language || 'en-GB'; rec.interimResults = true; rec.maxAlternatives = 1;
+  } catch { V.toast('Voice search is not supported in this browser'); return; }
+  mic.classList.add('on'); window.viFx?.('open');
+  const before = $('search').placeholder; $('search').placeholder = 'Listening...';
+  rec.onresult = e => {
+    const txt = Array.from(e.results).map(r => r[0].transcript).join(' ').trim();
+    $('search').value = txt;
+    if (e.results[e.results.length - 1].isFinal && txt.length >= 2) { startSearch(); V.doSearch(txt); }
+  };
+  rec.onerror = e => { if (e.error === 'not-allowed') V.toast('Allow the microphone to search by voice'); else if (e.error !== 'no-speech' && e.error !== 'aborted') V.toast('Voice search failed'); };
+  rec.onend = () => { mic.classList.remove('on'); $('search').placeholder = before; rec = null; };
+  try { rec.start(); } catch { mic.classList.remove('on'); rec = null; }
+};
+
+// ============ phone: search becomes a full sheet with Home / Work / Saved, recents and nearby categories ============
+const home = document.createElement('div');
+home.id = 'homePanel';
+const CATS = [
+  ['Petrol', 'fuel', p => p.class === 'fuel'],
+  ['Restaurant', 'food', p => ['restaurant', 'fast_food'].includes(p.class)],
+  ['Coffee', 'coffee', p => p.class === 'cafe'],
+  ['Pubs', 'pint', p => ['bar', 'beer'].includes(p.class)],
+  ['Supermarket', 'basket', p => p.class === 'grocery' || ['supermarket', 'convenience'].includes(p.subclass)],
+  ['Pharmacy', 'pill', p => p.class === 'pharmacy' || p.subclass === 'chemist'],
+  ['Hotel', 'bed', p => ['lodging', 'campsite'].includes(p.class)],
+  ['Parking', 'parking', p => p.class === 'parking'],
+  ['EV charging', 'fuel', p => p.class === 'charging_station' || p.subclass === 'charging_station'],
+  ['Hospital', 'hospital', p => ['hospital', 'doctors'].includes(p.class)],
+  ['Bank', 'bank', p => ['bank', 'atm'].includes(p.class)],
+  ['Things to do', 'star', p => ['attraction', 'museum', 'cinema', 'theatre', 'zoo', 'stadium', 'swimming_pool'].includes(p.class)]
+];
+const G = window.VI_GLYPH || {};
+function paintHome() {
+  const hb = S.blips.find(b => b.type === 'home'), wb = S.blips.find(b => b.type === 'work');
+  home.innerHTML = `<div class="hp-chips">
+      <button data-h="home">${svg(IC.home)}${hb ? 'Home' : 'Add Home'}</button>
+      <button data-h="work">${svg(IC.work)}${wb ? 'Work' : 'Add Work'}</button>
+      <button data-h="saved">${svg(IC.saved)}Saved</button></div>
+    <h4>Nearby</h4>
+    <div class="hp-grid">${CATS.map(([n, g], i) => `<button data-c="${i}"><span>${svg(G[g] || IC.pin)}</span>${n}</button>`).join('')}</div>`;
+}
+$('results').after(home);
+function startSearch() {
+  if (PC) return;
+  close(); closeDetails();
+  document.body.classList.add('searching'); paintHome();
+  document.body.classList.toggle('typing', $('search').value.trim().length >= 2);
+}
+function endSearch() {
+  if (!document.body.classList.contains('searching')) return;
+  document.body.classList.remove('searching', 'typing');
+  if (!PC) { $('search').value = ''; $('search').blur(); }
+}
+const back = document.createElement('button');
+back.id = 'searchBack'; back.type = 'button'; back.innerHTML = svg(IC.back); back.title = 'Back';
+$('search').before(back);
+back.onclick = () => { $('search').value = ''; V.hideResults(); $('search').blur(); endSearch(); };
+$('search').addEventListener('focus', startSearch);
+$('search').addEventListener('input', () => { if (!PC) document.body.classList.toggle('typing', $('search').value.trim().length >= 2); });
+// tapping the map closes the search sheet
+document.addEventListener('pointerdown', e => {
+  if (PC || !document.body.classList.contains('searching')) return;
+  if (!e.target.closest('#top,#dlgBack')) endSearch();
+});
+home.addEventListener('click', async e => {
+  const c = e.target.closest('[data-c]'), h = e.target.closest('[data-h]');
+  if (c) {
+    const [n, , test] = CATS[+c.dataset.c];
+    $('search').value = n; document.body.classList.add('typing');
+    await V.categorySearch(test, n);
+    return;
+  }
+  if (!h) return;
+  const k = h.dataset.h;
+  if (k === 'saved') {
+    const list = S.blips.map(b => ({ name: b.name, sub: V.BLIP_TYPES[b.type]?.label || 'Your blip', ll: b.ll, kind: 'blip' }));
+    if (!list.length) { V.toast('No saved blips yet. Tap a place, then the bookmark.'); return; }
+    V.setResults(list); document.body.classList.add('typing'); V.paintResults(); return;
+  }
+  const b = S.blips.find(x => x.type === k);
+  if (b) { $('search').blur(); endSearch(); open({ name: b.name, sub: V.BLIP_TYPES[k].label, ll: b.ll, kind: 'blip', blip: b }); return; }
+  startPickHome(k);
+});
+// pick Home / Work: move the map so the crosshair sits on it, then confirm
+const pickBar = document.createElement('div');
+pickBar.id = 'pickBar'; pickBar.hidden = true;
+pickBar.innerHTML = `<b></b><small>Move the map so the crosshair is on it</small><div><button class="ghost" id="pickCancel">Cancel</button><button id="pickOk">Set here</button></div>`;
+document.body.appendChild(pickBar);
+let picking = null;
+function startPickHome(k) {
+  picking = k; $('search').blur(); endSearch(); V.hideResults();
+  if (S.pos) { V.setFollow(false); map.easeTo({ center: S.pos, zoom: Math.max(map.getZoom(), 17), pitch: 0, duration: 500 }); }
+  pickBar.querySelector('b').textContent = k === 'home' ? 'Set your home' : 'Set your work';
+  pickBar.hidden = false; document.body.classList.add('pickHome');
+}
+function endPick() { picking = null; pickBar.hidden = true; document.body.classList.remove('pickHome'); }
+$('pickCancel').onclick = endPick;
+$('pickOk').onclick = () => {
+  const k = picking; if (!k) return;
+  const ll = map.getCenter().toArray();
+  S.blips = S.blips.filter(b => b.type !== k);
+  S.blips.push({ id: Date.now(), ll, name: k === 'home' ? 'Home' : 'Work', type: k });
+  V.saveBlips(); endPick(); window.viFx?.('waypoint'); V.toast(k === 'home' ? 'Home saved' : 'Work saved');
+};
+
+// ============ route preview: travel-mode buttons on the phone ============
+// (the buttons themselves are painted by app.js)
+})();

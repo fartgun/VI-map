@@ -4,8 +4,16 @@
 // ---------- config ----------
 const ROUTERS = {
   car: 'https://routing.openstreetmap.de/routed-car/route/v1/driving/',
+  bike: 'https://routing.openstreetmap.de/routed-bike/route/v1/driving/',
   foot: 'https://routing.openstreetmap.de/routed-foot/route/v1/driving/'
 };
+const MODES = [['car', 'Drive'], ['bike', 'Cycle'], ['foot', 'Walk']];
+const MODE_ICON = {
+  car: 'M5 11l1.6-4.8A2 2 0 018.5 5h7a2 2 0 011.9 1.2L19 11a2 2 0 012 2v5h-2v2.5h-3.2V18H8.2v2.5H5V18H3v-5a2 2 0 012-2zm2.2 0h9.6l-1.2-3.8H8.4zM6.8 12.8a1.6 1.6 0 100 3.2 1.6 1.6 0 000-3.2zm10.4 0a1.6 1.6 0 100 3.2 1.6 1.6 0 000-3.2z',
+  bike: 'M5 12.5a4.5 4.5 0 110 9 4.5 4.5 0 010-9zm14 0a4.5 4.5 0 110 9 4.5 4.5 0 010-9zM5 14.7a2.3 2.3 0 100 4.6 2.3 2.3 0 000-4.6zm14 0a2.3 2.3 0 100 4.6 2.3 2.3 0 000-4.6zM15 2.5a2 2 0 110 4 2 2 0 010-4zM8.6 10.4l4.2-3.1 2.5 3.4H19v2.2h-4.8l-1.6-2.1-2.2 1.7 2.8 2.6V20H11v-4.1l-3-2.8a1.7 1.7 0 01.6-2.7z',
+  foot: 'M13.2 1.8a2.2 2.2 0 110 4.4 2.2 2.2 0 010-4.4zM10.3 7.3l3.3-.6 2.9 3.6 2.8.6-.4 2.2-3.6-.8-1.4-1.6-.8 3.9 2.9 2.8V22h-2.3v-4.5l-2.6-2.4-1.1 5H8l2.2-10.6-1.7.9v3.4H6.3V9.4z'
+};
+const modeSvg = m => `<svg viewBox="0 0 24 24"><path d="${MODE_ICON[m]}" fill="currentColor" fill-rule="evenodd"/></svg>`;
 const PHOTON = 'https://photon.komoot.io';
 const DEFAULT_CENTER = [-0.1276, 51.5072];
 const LS_KEY = 'vimap.blips.v1';
@@ -305,7 +313,7 @@ function renderBlips() {
   blipMarkers.forEach(m => m.remove()); blipMarkers = [];
   S.blips.forEach(b => {
     const el = document.createElement('div'); el.className = 'blip'; el.innerHTML = blipSvg(b.type); el.title = b.name;
-    el.addEventListener('click', ev => { ev.stopPropagation(); showCtx(map.project(b.ll), b.ll, b); });
+    el.addEventListener('click', ev => { ev.stopPropagation(); if (window.viPlace) window.viPlace.open({ name: b.name, sub: BLIP_TYPES[b.type]?.label || 'Your blip', ll: b.ll, kind: 'blip', blip: b }); else showCtx(map.project(b.ll), b.ll, b); });
     blipMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(b.ll).addTo(map));
     const me = document.createElement('div'); me.style.cssText = 'width:16px;height:16px'; me.innerHTML = blipSvg(b.type);
     blipMarkers.push(new maplibregl.Marker({ element: me }).setLngLat(b.ll).addTo(mini));
@@ -643,9 +651,12 @@ $('results').addEventListener('click', e => { const li = e.target.closest('li[da
 function pickResult(i) {
   const r = results[i]; if (!r) return;
   hideResults(); $('search').value = r.name; $('search').blur();
-  remember(r.name, r.ll); setDest(r.ll, r.name);
+  if (r.kind === 'mine') { setDest(r.ll, r.name); return; }
+  remember(r.name, r.ll);
+  if (window.viPlace) window.viPlace.open({ name: r.name, sub: r.sub, ll: r.ll, kind: r.kind || 'search' });
+  else setDest(r.ll, r.name);
 }
-function hideResults() { $('results').classList.remove('show'); }
+function hideResults() { $('results').classList.remove('show'); document.querySelectorAll('#chips button.on').forEach(b => b.classList.remove('on')); }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#searchWrap')) hideResults(); });
 
 // ---------- routing ----------
@@ -667,14 +678,44 @@ async function setDest(ll, name) {
     setFollow(false); map.flyTo({ center: ll, zoom: 15, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
     return;
   }
+  S.navActive = false; document.body.classList.add('preview');
   await route();
   if (S.route) {
     setFollow(false); clearPadding();
     const bb = S.route.coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(S.route.coords[0], S.route.coords[0]));
-    map.fitBounds(bb, { padding: { top: 140, bottom: 130, left: 60, right: 60 }, pitch: 0, bearing: 0, duration: 1200, maxZoom: 16 });
-    setTimeout(() => { if (S.mode === 'drive' && S.route && !S.follow && !S.touching) setCamMode('heading'); }, 2200);
+    map.fitBounds(bb, { padding: { top: 120, bottom: 220, left: 50, right: 50 }, pitch: 0, bearing: 0, duration: 1000, maxZoom: 16 });
   }
 }
+// phone: start turn-by-turn after the preview
+function startNav() {
+  if (!S.route) return;
+  S.navActive = true; document.body.classList.remove('preview');
+  window.viFx?.('select'); S.zoomHold = 0; setCamMode('heading');
+}
+// times for every travel mode (shown on the mode buttons)
+let timesAbort;
+async function modeTimes() {
+  const origin = (PC && S.from) ? S.from.ll : S.pos;
+  document.querySelectorAll('.modeSeg').forEach(el => paintModeSeg(el, {}));
+  if (!S.dest || !origin) return;
+  timesAbort?.abort(); timesAbort = new AbortController();
+  const t = {};
+  await Promise.all(MODES.map(([m]) => fetch(`${ROUTERS[m]}${origin[0]},${origin[1]};${S.dest.ll[0]},${S.dest.ll[1]}?overview=false`, { signal: timesAbort.signal })
+    .then(r => r.json()).then(j => { if (j.routes?.[0]) t[m] = j.routes[0].duration; }).catch(() => {})));
+  document.querySelectorAll('.modeSeg').forEach(el => paintModeSeg(el, t));
+}
+function paintModeSeg(el, t) {
+  el.innerHTML = MODES.map(([m, l]) => `<button data-m="${m}" class="${m === S.profile ? 'on' : ''}" title="${l}">${modeSvg(m)}<span>${t[m] != null ? fmtTime(t[m]) : l}</span></button>`).join('');
+}
+function setProfile(m) {
+  if (!ROUTERS[m] || m === S.profile) return;
+  S.profile = m; window.viFx?.('select');
+  document.querySelectorAll('.modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  $('profileBtn').innerHTML = modeSvg(m);
+  if (S.dest) route().then(() => { if (S.route && (PC || !S.navActive)) fitRoute(); });
+  if (PC) renderDirections();
+}
+document.addEventListener('click', e => { const b = e.target.closest('.modeSeg button[data-m]'); if (b) setProfile(b.dataset.m); });
 let routeAbort;
 async function route() {
   const origin = (PC && S.from) ? S.from.ll : S.pos;
@@ -684,7 +725,7 @@ async function route() {
   S.routing = true;
   try {
     // tell the router which way we're facing so it doesn't send us into a U-turn
-    const moving = !PC && S.profile === 'car' && S.speed > 2;
+    const moving = !PC && S.navActive && S.profile !== 'foot' && S.speed > 2;
     const brg = moving ? `&bearings=${Math.round(S.heading)},60;` : '';
     const url = `${ROUTERS[S.profile]}${origin[0]},${origin[1]};${S.dest.ll[0]},${S.dest.ll[1]}?overview=full&geometries=geojson&steps=true${brg}`;
     const r = await fetch(url, { signal: routeAbort.signal }); const j = await r.json();
@@ -693,6 +734,7 @@ async function route() {
     S.route = { coords: rt.geometry.coordinates, dist: rt.distance, dur: rt.duration, steps: rt.legs.flatMap(l => l.steps) };
     S.stepIdx = 0; S.offCount = 0; S.lastReroute = Date.now();
     drawRoute(); if (PC) renderDirections(); else progress();
+    if (PC || !S.navActive) modeTimes();
   } catch (e) { if (e.name !== 'AbortError' || !S.route) toast('Routing server slow. Retrying...'); }
   finally { clearTimeout(tm); S.routing = false; }
 }
@@ -729,7 +771,7 @@ function renderDirections() {
   if (document.activeElement !== fi) fi.value = S.from ? S.from.name : (S.pos ? 'Your location' : '');
   if (!S.from && !S.pos && S.dest) { $('dirSum').textContent = 'Choose a starting point'; $('dirSteps').innerHTML = ''; }
   if (document.activeElement !== $('dirToIn')) $('dirToIn').value = S.dest ? S.dest.name : '';
-  $('dirMode').textContent = S.profile === 'car' ? 'Driving' : 'Walking';
+
   if (!S.route) { if (S.from || S.pos || !S.dest) { $('dirSum').textContent = ''; $('dirSteps').innerHTML = ''; } return; }
   $('dirSum').innerHTML = `<b>${esc(fmtTime(S.route.dur))}</b> ${esc(fmtDist(S.route.dist))}`;
   $('dirSteps').innerHTML = S.route.steps.map((st, i) => {
@@ -776,9 +818,10 @@ $('dirSwap').onclick = () => {
   S.from = { ll: to.ll, name: to.name }; fromMarker.setLngLat(to.ll).addTo(map);
   setDest(oldFrom.ll, oldFrom.name);
 };
-$('dirModeBtn').onclick = () => $('profileBtn').click();
+
 
 function clearRoute() {
+  S.navActive = false; document.body.classList.remove('preview');
   if (S.dest) window.viFx?.('clear');
   if (S.camMode === 'heading') setCamMode('north');
   S.dest = null; S.route = null; wpMarker.remove(); wpMini.remove(); drawRoute();
@@ -960,13 +1003,13 @@ window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; t
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // ---------- profile ----------
+$('profileBtn').innerHTML = modeSvg(S.profile);
+document.querySelectorAll('.modeSeg').forEach(el => paintModeSeg(el, {}));
 $('profileBtn').addEventListener('click', () => {
-  S.profile = S.profile === 'car' ? 'foot' : 'car';
-  $('profileBtn').textContent = S.profile === 'car' ? 'CAR' : 'WALK';
-  toast(S.profile === 'car' ? 'Driving directions' : 'Walking directions');
-  if (S.dest) route().then(() => { if (PC && S.route) fitRoute(); });
-  if (PC) renderDirections();
+  const i = MODES.findIndex(m => m[0] === S.profile), next = MODES[(i + 1) % MODES.length];
+  setProfile(next[0]); toast(next[1] === 'Drive' ? 'Driving' : next[1] === 'Cycle' ? 'Cycling' : 'Walking');
 });
+$('tripStart').addEventListener('click', startNav);
 
 // ---------- pause map ----------
 function setMode(m) {
@@ -1060,8 +1103,8 @@ function paintBlipChooser() {
 paintBlipChooser();
 $('blipTypes').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { dlgType = b.dataset.t; paintTypes(); } });
 function paintTypes() { $('blipTypes').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === dlgType)); }
-function openDialog(blip, ll) {
-  S.editing = blip || { ll, name: '', type: 'star', id: Date.now() };
+function openDialog(blip, ll, preset) {
+  S.editing = blip || { ll, name: preset?.name || '', type: preset?.type || 'star', id: Date.now() };
   dlgType = S.editing.type;
   $('dlgTitle').textContent = blip ? 'Edit blip' : 'New blip';
   $('blipName').value = S.editing.name;
@@ -1092,7 +1135,8 @@ if (PC) {
   $('modeBtn').title = 'Menu: blips, map mode, sounds (M)';
   $('zoomIn').onclick = () => map.zoomIn(); $('zoomOut').onclick = () => map.zoomOut();
   $('dirBtn').onclick = () => { openDirections(); renderDirections(); setTimeout(() => $(S.dest ? 'dirFromIn' : 'dirToIn').focus(), 50); };
-  const CHIPS = [
+}
+const CHIPS = [
     ['Restaurants', 'food', f => ['restaurant', 'fast_food'].includes(f.class)],
     ['Cafes', 'coffee', f => f.class === 'cafe'],
     ['Pubs & bars', 'pint', f => ['bar', 'beer'].includes(f.class)],
@@ -1103,27 +1147,36 @@ if (PC) {
     ['Things to do', 'star', f => ['attraction', 'museum', 'cinema', 'theatre', 'art_gallery', 'zoo', 'stadium', 'swimming_pool', 'sports'].includes(f.class)],
     ['Banks & ATMs', 'bank', f => ['bank', 'atm'].includes(f.class)]
   ];
-  const G = window.VI_GLYPH || {};
-  $('chips').innerHTML = CHIPS.map(([n, g], i) => `<button data-i="${i}"><svg viewBox="0 0 24 24"><path d="${G[g] || ''}" fill="currentColor" fill-rule="evenodd"/></svg>${n}</button>`).join('');
-  async function chipSearch(i) {
-    const [name, , test] = CHIPS[i];
-    document.querySelectorAll('#chips button').forEach(b => b.classList.toggle('on', +b.dataset.i === i));
+async function categorySearch(test, name) {
     window.viFx?.('select');
+    if (!PC && S.pos) { setFollow(false); map.jumpTo({ center: S.pos }); }
     if (map.getZoom() < 14.5) { map.easeTo({ zoom: 15, duration: 600 }); await new Promise(r => map.once('idle', r)); }
-    const b = map.getBounds(), c = map.getCenter().toArray(), seen = new Set(), list = [];
+    const b = map.getBounds(), c = searchCentre(), seen = new Set(), list = [];
     for (const f of map.querySourceFeatures('omt', { sourceLayer: 'poi' })) {
       const p = f.properties; if (!p.name || f.geometry.type !== 'Point' || !test(p)) continue;
       const ll = f.geometry.coordinates; if (!b.contains(ll)) continue;
       const k = p.name + ll.map(v => v.toFixed(4)); if (seen.has(k)) continue; seen.add(k);
-      list.push({ name: p.name, sub: (p.subclass || p.class).replace(/_/g, ' '), ll });
+      list.push({ name: p.name, sub: (p.subclass || p.class).replace(/_/g, ' '), ll, props: p });
     }
     list.sort((a, b2) => haversine(c, a.ll) - haversine(c, b2.ll));
     results = list.slice(0, 25); selIdx = -1;
     if (!results.length) { $('results').innerHTML = `<li><small>No ${esc(name.toLowerCase())} in this area. Zoom out or move the map.</small></li>`; $('results').classList.add('show'); return; }
     paintResults();
+}
+if (PC) {
+  const G = window.VI_GLYPH || {};
+  $('chips').innerHTML = CHIPS.map(([n, g], i) => `<button data-i="${i}"><svg viewBox="0 0 24 24"><path d="${G[g] || ''}" fill="currentColor" fill-rule="evenodd"/></svg>${n}</button>`).join('');
+  async function chipSearch(i) {
+    const [name, , test] = CHIPS[i];
+    const was = document.querySelector(`#chips button[data-i="${i}"]`)?.classList.contains('on');
+    if (was) { hideResults(); return; }      // click again to turn it off
+    await categorySearch(test, name);
+    document.querySelectorAll('#chips button').forEach(b => b.classList.toggle('on', +b.dataset.i === i));
   }
   $('chips').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) chipSearch(+b.dataset.i); });
 }
 
-window.__vimap = { S, map, mini, onPos, PC, T, setDest, clearRoute, openDialog, setFollow };   // handy for debugging in the console
+window.__vimap = { S, map, mini, onPos, PC, T, setDest, clearRoute, openDialog, setFollow, saveBlips, BLIP_TYPES, blipSvg,
+  doSearch, hideResults, paintResults, setResults: r => { results = r; selIdx = -1; }, quickList, categorySearch, CHIPS, searchCentre,
+  haversine, fmtDist, fmtTime, toast, esc, remember, getRecents: () => recents, OVERPASS, startNav, setProfile, modeTimes, setCamMode, fitRoute, openPicker };   // handy for debugging in the console
 })();

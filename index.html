@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=24" rel="stylesheet">
+<link href="style.css?v=25" rel="stylesheet">
 </head>
 <body class="drive" data-ui="uk">
 <div id="map"></div>
@@ -24,12 +24,13 @@
     <input id="search" type="search" placeholder="Search anywhere" autocomplete="off" spellcheck="false">
     <ul id="results"></ul>
   </div>
-  <div id="trip" hidden><div><b id="tripEta"></b><small id="tripMeta"></small></div><button id="endTrip" aria-label="End route">END</button></div>
+  <div id="trip" hidden><div><b id="tripEta"></b><small id="tripMeta"></small></div><button id="tripStart">START</button><button id="endTrip" aria-label="End route">END</button></div>
   <button id="profileBtn" class="pill" title="Switch car / walking">CAR</button>
   <button id="dirBtn" class="pc-only" title="Directions"><svg viewBox="0 0 24 24"><path d="M12 1.5l10.5 10.5L12 22.5 1.5 12zm1 6.3v2.7H9.5a1 1 0 00-1 1V15h2v-2.5H13v2.7l3.6-3.7z" fill="currentColor" fill-rule="evenodd"/></svg></button>
 </header>
 <div id="chips" class="pc-only"></div>
 
+<div class="modeSeg" id="phoneModes"></div>
 <section id="nav" hidden>
   <div id="navArrow"></div>
   <div id="navText"><span id="navRef"></span><b id="navInstr"></b><span id="navDist"></span></div>
@@ -93,7 +94,8 @@
   <div class="dft">
     <div class="row from"><i class="dot a"></i><input id="dirFromIn" placeholder="Choose starting point, or right-click the map" autocomplete="off" spellcheck="false"><ul id="dirFromRes" class="dres"></ul></div>
     <div class="row from"><i class="dot b"></i><input id="dirToIn" placeholder="Choose destination" autocomplete="off" spellcheck="false"><ul id="dirToRes" class="dres"></ul></div>
-    <div class="dbtns"><button id="dirSwap">&#8645; Swap</button><button id="dirMine">From my location</button><button id="dirModeBtn"><span id="dirMode">Driving</span></button></div>
+    <div class="dbtns"><button id="dirSwap">&#8645; Swap</button><button id="dirMine">From my location</button></div>
+    <div class="modeSeg" id="dirModes"></div>
   </div>
   <div id="dirSum"></div>
   <ol id="dirSteps"></ol>
@@ -128,8 +130,9 @@
 <div id="toast"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="mapstyle.js?v=24"></script>
-<script src="app.js?v=24"></script>
-<script src="gta.js?v=24"></script>
+<script src="mapstyle.js?v=25"></script>
+<script src="app.js?v=25"></script>
+<script src="gta.js?v=25"></script>
+<script src="places.js?v=25"></script>
 </body>
 </html>
