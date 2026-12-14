@@ -513,14 +513,17 @@ function frame(now) {
     S.disp = gp;
     // turn smoothly: the arrow eases round fairly quickly, the map follows more gently behind it
     S.dispHead = turnToward(S.dispHead, S.heading, dt, 300, 120);
-    S.camHead = turnToward(S.camHead, S.dispHead, dt, 650, 60);
+    S.camHead = turnToward(S.camHead, (S.dispHead + turnLean() + 360) % 360, dt, 650, 60);
     player.setLngLat(gp).setRotation(S.dispHead);
     // camera follows you, but never while a finger/mouse is on the map
     if (S.follow && !S.camBusy && !S.touching) {
       const cam = { center: gp };
       if (isHeading()) {
         cam.bearing = S.camHead;
-        if (Date.now() > S.zoomHold) { const z = map.getZoom(); cam.zoom = z + (autoZoom() - z) * (1 - Math.exp(-dt / 1200)); }
+        if (Date.now() > S.zoomHold) {
+          const z = map.getZoom(), cap = 0.5 * dt / 1000;   // never faster than half a zoom level a second
+          cam.zoom = z + clamp((autoZoom() - z) * (1 - Math.exp(-dt / 1400)), -cap, cap);
+        }
       }
       map.jumpTo(cam);
     }
@@ -532,11 +535,29 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-// sat-nav style auto zoom: closer in town and near junctions, further out at speed
+// the next real turn while navigating (not straight on), and how far away it is right now
+function upcomingTurn() {
+  const t = S.navActive && S.route && S.nextTurn;
+  return t ? { ...t, d: haversine(S.disp || S.pos, t.at) } : null;
+}
+const ease01 = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+// Google style: coming up to a turn (or waiting at the lights for one), the view leans a little
+// toward the road you're turning into, so you can see where you're going
+function turnLean() {
+  const t = upcomingTurn(); if (!t) return 0;
+  const w = ease01((120 - t.d) / 90);   // nothing until 120 m out, full lean by 30 m
+  return clamp(angDiff(S.dispHead, t.after) * 0.35, -30, 30) * w;
+}
+// sat-nav style auto zoom: closer in town and near junctions, further out at speed (smooth, no steps)
+const ZOOM_AT = [[0, 17.6], [12, 17.6], [25, 17.2], [40, 16.6], [55, 16], [70, 15.4]];
 function autoZoom() {
   const mph = S.speed * 2.237;
-  let z = mph < 12 ? 17.6 : mph < 25 ? 17.2 : mph < 40 ? 16.6 : mph < 55 ? 16 : 15.4;
-  if (S.route && S.nextDist != null && S.nextDist < 300) z = Math.max(z, 17.3);
+  let z = ZOOM_AT[ZOOM_AT.length - 1][1];
+  for (let i = 1; i < ZOOM_AT.length; i++) if (mph <= ZOOM_AT[i][0]) {
+    const [m0, z0] = ZOOM_AT[i - 1], [m1, z1] = ZOOM_AT[i]; z = z0 + (z1 - z0) * (mph - m0) / (m1 - m0); break;
+  }
+  const t = upcomingTurn();
+  if (t) z += (Math.max(z, 17.4) - z) * ease01((350 - t.d) / 250);   // zoom in gently over the last 350 m
   return z;
 }
 function isHeading() { return S.mode === 'drive' && S.camMode === 'heading'; }
@@ -1126,7 +1147,7 @@ function clearRoute() {
   S.navActive = false; S.alts = null; document.body.classList.remove('preview'); window.viNavChange?.();
   if (S.dest) window.viFx?.('clear');
   if (S.camMode === 'heading') setCamMode('north');
-  S.dest = null; S.route = null; S.stops = []; S.trail = []; S.addingStop = false; document.body.classList.remove('addStop');
+  S.dest = null; S.route = null; S.nextTurn = null; S.stops = []; S.trail = []; S.addingStop = false; document.body.classList.remove('addStop');
   wpMarker.remove(); wpMini.remove(); drawRoute(); renderStops();
   $('search').value = '';
 }
@@ -1180,6 +1201,8 @@ function progress() {
   const ref = (next.ref || '').split(';')[0].replace(/\s+/g, '');
   $('navArrow').innerHTML = arrowSvg(arrow);
   S.nextDist = haversine(S.pos, next.maneuver.location);
+  const mv = next.maneuver, turnAmt = Math.abs(angDiff(mv.bearing_before ?? 0, mv.bearing_after ?? 0));
+  S.nextTurn = mv.type !== 'arrive' && mv.bearing_after != null && turnAmt > 25 ? { at: mv.location, after: mv.bearing_after } : null;
   $('navDist').textContent = fmtDist(S.nextDist);
   $('navInstr').textContent = txt;
   $('navRef').textContent = ref;

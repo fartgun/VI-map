@@ -467,6 +467,38 @@ async function checkGuides(browser, origin) {
   return problems;
 }
 
+// Navigating, Google style: waiting at the lights to turn, the view leans a little toward the
+// turn and zooms in; it never swings round the full way. Mocked only.
+async function checkTurnCamera(browser, origin) {
+  const problems = [];
+  const A = [-3.4100, 53.3366], B = [-3.4000, 53.3366], C = [-3.4000, 53.3420];   // east, then left (north)
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London',
+    geolocation: { latitude: A[1], longitude: A[0] }, permissions: ['geolocation'] });
+  await mockNetwork(ctx, origin, new Set());
+  await ctx.addInitScript(() => { try { localStorage.setItem('vimap.family.v1', '"standard"'); } catch {} });
+  const step = (type, mod, loc, before, after, g) => ({ name: 'Test Road', distance: 600, duration: 50, maneuver: { type, modifier: mod, location: loc, bearing_before: before, bearing_after: after }, geometry: { type: 'LineString', coordinates: g } });
+  const body = JSON.stringify({ code: 'Ok', routes: [{ duration: 100, distance: 1300, geometry: { type: 'LineString', coordinates: [A, B, C] },
+    legs: [{ duration: 100, distance: 1300, steps: [step('depart', 'straight', A, 0, 90, [A, B]), step('turn', 'left', B, 90, 0, [B, C]), step('arrive', 'straight', C, 0, 0, [C, C])] }] }] });
+  await ctx.route(/routing\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body }));
+  const page = await ctx.newPage();
+  page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
+  await page.goto(origin + '/index.html', { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__vimap?.S.pos, null, { timeout: 20000 });
+  await page.evaluate(async c => { const v = window.__vimap; await v.setDest(c, 'Test end'); v.startNav(); }, C);
+  const fix = (pt, spd) => page.evaluate(([p, sp]) => window.__vimap.onPos({ coords: { latitude: p[1], longitude: p[0], accuracy: 5, speed: sp, heading: 90 } }), [pt, spd]);
+  await fix([-3.4040, 53.3366], 13); await page.waitForTimeout(2500);
+  const far = await page.evaluate(() => ({ b: window.__vimap.map.getBearing(), z: window.__vimap.map.getZoom() }));
+  await fix([-3.4005, 53.3366], 0); await page.waitForTimeout(3500);    // stopped at the lights, 33 m before the turn
+  const at = await page.evaluate(() => ({ b: window.__vimap.map.getBearing(), z: window.__vimap.map.getZoom() }));
+  const norm = b => ((b % 360) + 360) % 360;
+  if (Math.abs(norm(far.b) - 90) > 8) problems.push(`270 m before the turn the view should face the road (bearing ${Math.round(norm(far.b))}, expected about 90)`);
+  const lean = 90 - norm(at.b);
+  if (lean < 12 || lean > 35) problems.push(`waiting to turn left, the view should lean left a little (leant ${Math.round(lean)} degrees, expected 12 to 35)`);
+  if (at.z < far.z + 0.2) problems.push(`view should zoom in for the turn (zoom ${far.z.toFixed(1)} -> ${at.z.toFixed(1)})`);
+  await ctx.close();
+  return problems;
+}
+
 // Every font folder needs all 256 glyph ranges, or MapLibre drops whole tiles.
 async function checkFonts() {
   const problems = [];
@@ -497,6 +529,9 @@ if (!LIVE) {
   let mr; try { mr = await checkMainRoads(browser, origin); } catch (e) { mr = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(mr.length ? `FAIL  main roads\n      ${mr.join('\n      ')}` : 'ok    main roads (default route sticks to A/B roads)');
   failed += mr.length ? 1 : 0;
+  let tc; try { tc = await checkTurnCamera(browser, origin); } catch (e) { tc = [`test crashed: ${e.message.split('\n')[0]}`]; }
+  console.log(tc.length ? `FAIL  turn camera\n      ${tc.join('\n      ')}` : 'ok    turn camera (leans toward the turn and zooms in at the lights)');
+  failed += tc.length ? 1 : 0;
   let hd; try { hd = await checkHeading(browser, origin); } catch (e) { hd = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(hd.length ? `FAIL  heading at stops\n      ${hd.join('\n      ')}` : 'ok    heading (kept at stops, walking uses compass, smooth turns)');
   failed += hd.length ? 1 : 0;
