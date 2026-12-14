@@ -69,7 +69,7 @@ function distToSeg(p, a, b) {
 // ---------- icons ----------
 // your blips: GTA blip badges in the VI styles, Google-style circles in UK Roads
 // GTA VI palette: light blue, pink, purple, yellow, mint, orange, teal
-const G = { blue: '#7cc8ff', pink: '#ff9ec7', purple: '#c3a6ff', yellow: '#ffd84d', mint: '#6fe3a0', orange: '#ffb25c', teal: '#5fe0d0', cyan: '#6ff3ff', white: '#ffffff' };
+const G = { blue: '#7cc8ff', pink: '#ff9ec7', purple: '#c3a6ff', yellow: '#ffd84d', mint: '#6fe3a0', orange: '#ffb25c', teal: '#5fe0d0', cyan: '#23f0d7', white: '#ffffff' };
 const BLIP_TYPES = {
   home:    { label: 'Home',     glyph: 'home',       gta: G.cyan,   uk: '#1a73e8' },
   work:    { label: 'Work',     glyph: 'work',       gta: G.yellow, uk: '#8d6e63' },
@@ -97,7 +97,7 @@ const BLIP_TYPES = {
   star:    { label: 'Star',     glyph: 'star',       gta: G.yellow, uk: '#f2a600' }
 };
 // colours a blip can be changed to (null = the type's own colour in each style)
-const BLIP_COLOURS = ['#6ff3ff', '#7cc8ff', '#1a73e8', '#6fe3a0', '#188038', '#ffd84d', '#ffb25c', '#e8710a', '#ff9ec7', '#e52b6f', '#d93025', '#c3a6ff', '#5e35b1', '#ffffff', '#5f6368', '#111111'];
+const BLIP_COLOURS = ['#23f0d7', '#7cc8ff', '#1a73e8', '#6fe3a0', '#188038', '#ffd84d', '#ffb25c', '#e8710a', '#ff9ec7', '#e52b6f', '#d93025', '#c3a6ff', '#5e35b1', '#ffffff', '#5f6368', '#111111'];
 const isLight = c => { const n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (r * 299 + g * 587 + b * 114) / 1000 > 150; };
 const blipSvg = (t, colour) => {
   const b = BLIP_TYPES[t] || BLIP_TYPES.star, d = (window.VI_GLYPH || {})[b.glyph] || '';
