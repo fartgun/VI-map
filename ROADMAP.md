@@ -1,25 +1,50 @@
 # Roadmap
 
-Planned features and ideas, roughly in priority order.
+Planned work for Wrapt, roughly in priority order. Tick things off here as they're done.
 
 ## Next up
-- Android app build (Capacitor) so it can be installed from the Play Store
-- Show up as a navigation app in the Domino's driver app (handle `geo:` / `google.navigation:` / maps links)
-- Fixed speed cameras from OpenStreetMap
-- App rename + new icon (shortlist: Livery, Repaint, Wrapt)
+- [ ] **Google place details setup**: walk Griffin through making a Google Cloud account + Places API key (restrict the key to the site's domain), then test the Settings key box. Code is already in `places.js` (`googleDetails`), capped per day.
+- [ ] **Spoken turn-by-turn directions** (voice guidance), with an on/off switch in Settings.
+- [ ] **Installed Android app** (Trusted Web Activity via PWABuilder/Bubblewrap) for the Play Store.
+- [ ] **Show up in the Domino's driver app** as a navigation option: needs the Android app to handle `geo:`, `google.navigation:` and maps links. A website alone can't do this.
+- [ ] **Docs**: README still describes the old GTA-only app. Rewrite it for Wrapt.
+- [ ] **Smoke test** that loads the app (phone + PC sizes, all three styles) and fails on console errors.
+
+## Griffin's testing checklist (fix anything he reports)
+Phone, in each style:
+- Map Select arrows stay still; Auto / Light-Day / Dark-Night work
+- Search: address, postcode, business, house name + postcode
+- Tap a place: card shows hours, distance, contact; Directions works
+- Route preview: alternative routes, mode times, START, X to end
+- Driving: arrow follows smoothly, reroutes when off route, speed limit sign shows
+- Camera alert banner + beep, and turning it off in Settings works
+- Set Home and Work, then tap them in search
+- Map Details tiles all toggle their layers
+- Rotating the phone / opening the keyboard doesn't break layout
+- Installed to home screen: full screen, Wrapt icon and name
+
+PC:
+- No location request on load
+- Category chips toggle; empty-map click clears them
+- Right-click menu closes when panning
+- Directions preview with times only (no START)
+- Rotation feels calm
 
 ## Later
-- Live traffic layer (needs a paid traffic data feed, e.g. TomTom or HERE)
+- Live traffic layer (needs a paid traffic feed, e.g. TomTom or HERE)
 - Android Auto and Apple CarPlay (native app + Google/Apple navigation approval)
-- More map styles: country styles (France, USA, Germany) and more game-inspired styles
-- Voice guidance (spoken turn-by-turn)
+- More map styles: countries (France, USA, Germany) and more game-inspired styles
 - Lane guidance at junctions and roundabouts
-- Better named-house / hard-address lookup (paid UK address data, like PostTag uses)
-- Photos for places that don't have one in OpenStreetMap
+- Better hard-address lookup (paid UK address data, like PostTag uses)
+- Optional: rename the GitHub repo to `wrapt` (Griffin does this in GitHub Settings; Pages URL becomes fartgun.github.io/wrapt/)
 
-## Done recently
-- Place cards in every style (hours, distance, address, website, call, save, share)
-- Map Details sheet (places, 3D buildings, public transport, bicycle, parking, traffic lights, saved blips, speed limit)
-- Drive / cycle / walk with journey times; route preview and Start on phone
-- Voice search; phone search sheet with Home / Work / Saved and nearby categories
+## Done
+- Rename to Wrapt + new icon, app-feel tweaks, CLAUDE.md
+- Alternative routes (up to 3) in route preview, phone and PC
+- Settings menu: camera alerts + sound, speed limit sign, crosshair, sounds, Google key
+- Speed cameras: all GB/Ireland incl. average speed (weekly GitHub job), UK sign 880 icon, approach warnings
+- Global 3D buildings (Overture Maps)
+- Place cards in every style (hours, contact, photos, hygiene rating), Map Details sheet
+- Drive / cycle / walk with times; route preview then START on phone
+- Voice search; phone search sheet with Home / Work / Saved / Nearby
 - Named-house search (house name + postcode)
