@@ -161,7 +161,7 @@ const S = {
   pos: null, acc: null, heading: 0, speed: 0,
   disp: null, dispHead: 0,          // smoothed values drawn on screen
   follow: true, mode: 'drive', profile: 'car',
-  theme: store.get(LS_STYLE, null), snap: null, limitAt: null,
+  theme: store.get(LS_STYLE, null), snap: null, 
   dest: null, stops: [], addingStop: false, route: null, stepIdx: 0, lastReroute: 0, routing: false, offCount: 0,
   blips: store.get(LS_KEY, []),
   camMode: 'north', from: null, ctxLngLat: null, ctxBlip: null, editing: null, camBusy: false, touching: false, zoomHold: 0, nextDist: null
@@ -1125,49 +1125,92 @@ function projectOnRoute(p) {
 }
 
 // ---------- speed limit (OpenStreetMap maxspeed via Overpass) ----------
-let limitBusy = false, limitAbort;
-function parseLimit(v, hw) {
+// Roads are downloaded once per ~1 km tile (plus the tile ahead) and matched on the phone at
+// every GPS fix, so the sign changes the moment you pass onto a new road instead of waiting
+// for a fresh Overpass request (which got rate limited at speed and left an old limit showing).
+const LIM_T = 0.01, LIM_HW = 'motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
+const limTiles = new Map(); // key -> { ways, t } or { busy } or { fail }
+let limitBusy = false, limCur = null;
+function parseLimit(v, hw, type) {
+  if (!v && type) v = type;
   if (!v) return hw === 'motorway' ? { n: 70 } : null;
   v = String(v).toLowerCase();
+  if (/motorway/.test(v)) return { n: 70 };
   if (/nsl|national/.test(v)) return { nsl: true };
-  if (/gb:motorway/.test(v)) return { n: 70 };
+  if (/walk/.test(v)) return null;
   const m = v.match(/(\d+)/); if (!m) return null;
-  return { n: +m[1] };
+  return { n: /km|kph/.test(v) ? Math.round(+m[1] / 1.609) : +m[1] };
 }
-async function speedLimit() {
-  const p = S.pos; if (!p || limitBusy) return;
-  if (S.limitAt && Date.now() - S.limitAt.t < 12000 && haversine(S.limitAt.p, p) < 120) return;
-  limitBusy = true; S.limitAt = { t: Date.now(), p };
-  try {
-    limitAbort?.abort(); limitAbort = new AbortController();
-    const q = `[out:json][timeout:8];way(around:25,${p[1]},${p[0]})[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"];out tags geom;`;
-    let j = null;
-    for (let tries = 0; tries < OVERPASS.length && !j; tries++) {
-      try {
-        const r = await fetch(OVERPASS[opIdx] + '?data=' + encodeURIComponent(q), { signal: limitAbort.signal });
-        if (r.ok) j = await r.json(); else throw 0;
-      } catch (e) { if (e && e.name === 'AbortError') throw e; opIdx = (opIdx + 1) % OVERPASS.length; }
+const limKey = (lng, lat) => Math.floor(lng / (LIM_T * 1.6)) + ',' + Math.floor(lat / LIM_T);
+async function limFetch(key) {
+  const c = limTiles.get(key);
+  if (c && (c.busy || (c.ways && Date.now() - c.t < 30 * 60000) || (c.fail && Date.now() - c.fail < 20000))) return;
+  const [x, y] = key.split(',').map(Number), pad = 0.0004;
+  const s = y * LIM_T - pad, w = x * LIM_T * 1.6 - pad, n = (y + 1) * LIM_T + pad, e = (x + 1) * LIM_T * 1.6 + pad;
+  const q = `[out:json][timeout:15];way(${s},${w},${n},${e})[highway~"^(${LIM_HW})$"];out tags geom;`;
+  limTiles.set(key, { busy: true });
+  let j = null;
+  for (let tries = 0; tries < OVERPASS.length && !j; tries++) {
+    try {
+      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 15000);
+      const r = await fetch(OVERPASS[opIdx] + '?data=' + encodeURIComponent(q), { signal: ctl.signal });
+      clearTimeout(tm);
+      if (r.ok) j = await r.json(); else throw 0;
+    } catch { opIdx = (opIdx + 1) % OVERPASS.length; }
+  }
+  if (!j) { limTiles.set(key, { fail: Date.now() }); return; }
+  const ways = [];
+  for (const el of j.elements || []) {
+    if (!el.geometry || el.geometry.length < 2) continue;
+    const t = el.tags || {};
+    ways.push({ id: el.id, g: el.geometry.map(p => [p.lon, p.lat]), hw: t.highway, ms: t.maxspeed, type: t['maxspeed:type'] || t['source:maxspeed'], fw: t['maxspeed:forward'], bw: t['maxspeed:backward'], ow: t.oneway === 'yes' });
+  }
+  limTiles.set(key, { ways, t: Date.now() });
+  if (limTiles.size > 60) limTiles.delete(limTiles.keys().next().value);
+}
+function limMatch(p) {
+  const tile = limTiles.get(limKey(p[0], p[1]));
+  if (!tile || !tile.ways) return undefined; // no data yet
+  const heading = S.speed > 3 ? S.heading : null;
+  let best = null;
+  for (const w of tile.ways) {
+    let d = Infinity, brg = 0;
+    for (let i = 0; i < w.g.length - 1; i++) {
+      const a = w.g[i], b = w.g[i + 1], dd = distToSeg(p, a, b);
+      if (dd < d) { d = dd; brg = (Math.atan2((b[0] - a[0]) * Math.cos(toRad(a[1])), b[1] - a[1]) * 180 / Math.PI + 360) % 360; }
     }
-    if (!j) { S.limitAt.t -= 8000; return; }
-    let best = null;
-    for (const w of j.elements || []) {
-      if (!w.geometry) continue;
-      let d = Infinity, brg = 0;
-      for (let i = 0; i < w.geometry.length - 1; i++) {
-        const a = [w.geometry[i].lon, w.geometry[i].lat], b = [w.geometry[i + 1].lon, w.geometry[i + 1].lat];
-        const dd = distToSeg(p, a, b);
-        if (dd < d) { d = dd; brg = (Math.atan2((b[0] - a[0]) * Math.cos(toRad(a[1])), b[1] - a[1]) * 180 / Math.PI + 360) % 360; }
-      }
-      // prefer roads that line up with the way we're heading
-      if (S.speed > 3) { const off = Math.abs(angDiff(brg, S.heading)); d += Math.min(off, 180 - off) * 0.3; }
-      if (!best || d < best.d) best = { d, tags: w.tags };
+    if (d > 30) continue;
+    let back = false;
+    if (heading != null) {
+      const off = Math.abs(angDiff(brg, heading)); back = off > 90;
+      d += Math.min(off, 180 - off) * 0.3; // prefer roads that line up with the way we're heading
     }
-    const lim = best && parseLimit(best.tags.maxspeed, best.tags.highway);
-    const el = $('limit');
-    if (!lim) el.hidden = true;
-    else { el.hidden = false; el.className = lim.nsl ? 'nsl' : ''; el.textContent = lim.nsl ? '' : lim.n; el.title = lim.nsl ? 'National speed limit' : lim.n + ' mph limit'; }
-  } catch {}
-  finally { limitBusy = false; }
+    if (limCur && limCur.id === w.id) d -= 4; // stick with the road we're on through junctions
+    if (!best || d < best.d) best = { d, w, back };
+  }
+  if (!best) return null;
+  const w = best.w, dir = best.back ? w.bw : w.fw;
+  return { id: w.id, lim: parseLimit(dir || w.ms, w.hw, w.type) };
+}
+function speedLimit() {
+  const p = S.pos; if (!p) return;
+  const el = $('limit');
+  // make sure this tile and the one ~400 m ahead are downloaded (one at a time)
+  if (!limitBusy) {
+    const keys = [limKey(p[0], p[1])];
+    if (S.speed > 3) { const h = toRad(S.heading || 0), ahead = [p[0] + Math.sin(h) * 400 / (111320 * Math.cos(toRad(p[1]))), p[1] + Math.cos(h) * 400 / 110540]; keys.push(limKey(ahead[0], ahead[1])); }
+    const k = keys.find(k => { const c = limTiles.get(k); return !c || (!c.busy && !(c.ways && Date.now() - c.t < 30 * 60000) && !(c.fail && Date.now() - c.fail < 20000)); });
+    if (k) { limitBusy = true; limFetch(k).finally(() => { limitBusy = false; if (k === limKey(S.pos[0], S.pos[1])) speedLimit(); }); }
+  }
+  const m = limMatch(p);
+  if (m === undefined) { // no road data here yet: never leave an old road's limit up once we've moved on
+    if (limCur && haversine(limCur.p, p) > 150) { el.hidden = true; limCur = null; }
+    return;
+  }
+  if (!m || !m.lim) { el.hidden = true; limCur = m ? { id: m.id, p } : null; return; }
+  limCur = { id: m.id, p };
+  const lim = m.lim;
+  el.hidden = false; el.className = lim.nsl ? 'nsl' : ''; el.textContent = lim.nsl ? '' : lim.n; el.title = lim.nsl ? 'National speed limit' : lim.n + ' mph limit';
 }
 
 function renderWp() {

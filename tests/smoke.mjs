@@ -210,6 +210,46 @@ async function checkHours(browser, origin) {
   return problems;
 }
 
+// Speed limit sign: roads are fetched per tile and matched locally, so the sign changes as soon as
+// you drive onto a new road (Rhuddlan 20 mph -> Long Acres Road 60 mph, real OSM geometry), it
+// doesn't hammer Overpass, and an old limit is never left up when the data can't be fetched.
+const LONG_ACRES = {"slow": [[-3.45915, 53.29482], [-3.45898, 53.29485], [-3.4589, 53.29488], [-3.45833, 53.29507], [-3.45756, 53.29532], [-3.45743, 53.29536], [-3.45708, 53.29552], [-3.45676, 53.29566], [-3.45671, 53.29569], [-3.45575, 53.29623], [-3.45565, 53.29629]], "fast": [[-3.45565, 53.29629], [-3.4543, 53.29692], [-3.45263, 53.29762], [-3.45031, 53.29842], [-3.44868, 53.29872], [-3.44636, 53.29898], [-3.4447, 53.2993], [-3.44284, 53.29987], [-3.44006, 53.30092], [-3.43796, 53.30144], [-3.43438, 53.30216], [-3.43187, 53.30268], [-3.42983, 53.30326]]};
+async function checkSpeedLimit(browser, origin) {
+  const problems = [];
+  const start = LONG_ACRES.slow[2];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London',
+    geolocation: { latitude: start[1], longitude: start[0] }, permissions: ['geolocation'] });
+  await mockNetwork(ctx, origin, new Set());
+  await ctx.addInitScript(() => { try { localStorage.setItem('vimap.family.v1', '"uk"'); } catch {} });
+  let calls = 0, down = false;
+  const way = (id, g, tags) => ({ type: 'way', id, tags: { highway: 'primary', ...tags }, geometry: g.map(([lon, lat]) => ({ lat, lon })) });
+  await ctx.route(/overpass|kumi\.systems|private\.coffee|maps\.mail\.ru/, route => {
+    calls++;
+    if (down) return route.fulfill({ status: 429, body: '' });
+    return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ elements: [
+      way(1, LONG_ACRES.slow, { maxspeed: '20 mph', name: 'Long Acres Road' }),
+      way(2, LONG_ACRES.fast, { maxspeed: '60 mph', ref: 'A5151', name: 'Long Acres Road' }),
+      way(3, [[-3.4447, 53.2993], [-3.4449, 53.2980]], { highway: 'unclassified', maxspeed: '30 mph' })] }) });
+  });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
+  await page.goto(origin + '/index.html', { waitUntil: 'load' });
+  const sign = () => page.evaluate(() => { const el = document.getElementById('limit'); return el.hidden ? 'hidden' : (el.className === 'nsl' ? 'nsl' : el.textContent); });
+  const at = async (pt, want, label) => {
+    await ctx.setGeolocation({ latitude: pt[1], longitude: pt[0] });
+    const ok = await page.waitForFunction(w => { const el = document.getElementById('limit'); return (el.hidden ? 'hidden' : el.textContent) === w; }, want, { timeout: 8000 }).then(() => true, () => false);
+    if (!ok) problems.push(`${label}: sign shows ${await sign()}, expected ${want}`);
+  };
+  await at(start, '20', 'Rhuddlan end (20 mph)');
+  for (const pt of LONG_ACRES.slow.slice(3)) await at(pt, '20', 'Rhuddlan end (20 mph)');
+  for (const pt of LONG_ACRES.fast.slice(1)) await at(pt, '60', `Long Acres Road at ${pt}`);
+  if (calls > 4) problems.push(`${calls} Overpass requests for a 2 km drive (should be one per tile)`);
+  down = true;   // all servers rate limited, then we drive 2 km on into a tile we never downloaded
+  await at([-3.40, 53.31], 'hidden', 'servers down after moving on');
+  await ctx.close();
+  return problems;
+}
+
 // Every font folder needs all 256 glyph ranges, or MapLibre drops whole tiles.
 async function checkFonts() {
   const problems = [];
@@ -237,6 +277,9 @@ if (!LIVE) {
   let hp; try { hp = await checkHours(browser, origin); } catch (e) { hp = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(hp.length ? `FAIL  place hours\n      ${hp.join('\n      ')}` : 'ok    place hours (Overpass fallback, servers down)');
   failed += hp.length ? 1 : 0;
+  let sp; try { sp = await checkSpeedLimit(browser, origin); } catch (e) { sp = [`test crashed: ${e.message.split('\n')[0]}`]; }
+  console.log(sp.length ? `FAIL  speed limit\n      ${sp.join('\n      ')}` : 'ok    speed limit (tile cache, 20 to 60 mph near Rhuddlan, servers down)');
+  failed += sp.length ? 1 : 0;
 }
 for (const dev of DEVICES) for (const style of STYLES) {
   let r;
