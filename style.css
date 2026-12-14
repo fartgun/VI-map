@@ -339,3 +339,5 @@ body[data-ui=gta] #dirFromRes{background:#121218}
 #dirFromRes li{padding:9px 12px;cursor:pointer;font:16px var(--font)}
 #dirFromRes li:hover{background:var(--hl)}
 #dirFromRes small{display:block;color:var(--dim);font:12px Inter,sans-serif}
+
+#area[hidden]{display:none!important}
