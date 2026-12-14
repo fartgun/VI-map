@@ -297,9 +297,9 @@ det.innerHTML = `<div class="grab"></div>
   <div class="det-grid">${TILES.map(([k, l, art]) => `<button class="det-tile" data-k="${k}"><span class="art">${art}</span><span class="lbl">${l}</span></button>`).join('')}</div>
   <div class="det-rows">
     <label class="det-row"><span class="ic">${svg('M12 2a10 10 0 110 20 10 10 0 010-20zm0 2.2a7.8 7.8 0 100 15.6 7.8 7.8 0 000-15.6zM11 1h2v5h-2zm0 17h2v5h-2zM1 11h5v2H1zm17 0h5v2h-5z')}</span><span class="t">Crosshair<small>Snap to places with a cursor</small></span><input type="checkbox" id="detCross"><i class="sw"></i></label>
-    <label class="det-row" id="detSoundRow"><span class="ic">${svg('M3 9h4l5-4v14l-5-4H3zm13.5 3a4.5 4.5 0 00-2.5-4v8a4.5 4.5 0 002.5-4zM14 3.2v2.1a7 7 0 010 13.4v2.1a9 9 0 000-17.6z')}</span><span class="t">Map sounds<small>GTA VI style only</small></span><input type="checkbox" id="detSound"><i class="sw"></i></label>
+    <label class="det-row" id="detSoundRow"><span class="ic">${svg('M3 9h4l5-4v14l-5-4H3zm13.5 3a4.5 4.5 0 00-2.5-4v8a4.5 4.5 0 002.5-4zM14 3.2v2.1a7 7 0 010 13.4v2.1a9 9 0 000-17.6z')}</span><span class="t">Map sounds<small>Menu and cursor sound effects</small></span><input type="checkbox" id="detSound"><i class="sw"></i></label>
   </div>
-  <p class="ps-src">Live traffic needs a paid data feed, so it isn't included yet.</p>`;
+`;
 document.body.appendChild(det);
 function paintDetails() {
   det.querySelectorAll('.det-tile').forEach(b => b.classList.toggle('on', !!D[b.dataset.k]));

@@ -109,7 +109,7 @@ function findTarget(pt) {
   return best;
 }
 window.viFind = findTarget;
-const curOn = () => window.viDetails ? window.viDetails.crosshair : isGta();
+const curOn = () => isGta() && (window.viDetails ? window.viDetails.crosshair !== false : true);   // game styles only
 const sheetUp = () => /\b(placeOpen|detailsOpen|searching|picking|pickHome)\b/.test(document.body.className);
 const openT = t => window.viPlace?.open({ name: t.name, sub: t.sub, ll: t.ll, kind: t.kind, props: t.data, blip: t.kind === 'blip' ? t.data : null });
 const keyOf = t => t ? t.kind + ':' + t.name + ':' + t.ll.map(v => v.toFixed(5)).join(',') : '';
