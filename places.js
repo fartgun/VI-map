@@ -130,17 +130,46 @@ async function nominatimTags(p, signal) {
   t._osm = x.osm_type + '/' + x.osm_id;
   return t;
 }
+// quick Overpass lookup for a place card: ask the server that worked last time, and if it hasn't answered
+// within 2.5 s ask the others too; first good answer wins. null when none answer in time.
+function overpassFast(q, signal, ms = 12000) {
+  const L = V.OVERPASS, ctl = new AbortController(), timers = [];
+  signal?.addEventListener('abort', () => ctl.abort());
+  return new Promise(resolve => {
+    let left = L.length, done = false;
+    const finish = j => { if (done) return; done = true; timers.forEach(clearTimeout); ctl.abort(); resolve(j); };
+    const ask = i => fetch(L[i] + '?data=' + encodeURIComponent(q), { signal: ctl.signal })
+      .then(r => r.ok ? r.json() : null).catch(() => null)
+      .then(j => { if (j && Array.isArray(j.elements)) { opIdx = i; try { localStorage.setItem('vimap.opIdx', i); } catch {} finish(j); } else if (--left === 0) finish(null); });
+    const first = opIdx % L.length;
+    ask(first);
+    timers.push(setTimeout(() => L.forEach((_, i) => i !== first && ask(i)), 2500));
+    timers.push(setTimeout(() => finish(null), ms));
+  });
+}
+async function overpassTags(p, signal) {
+  const nm = p.name.replace(/[\\^$.|?*+()[\]{}]/g, '\\$&').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const q = `[out:json][timeout:10];nwr(around:120,${p.ll[1]},${p.ll[0]})["name"~"^${nm}$",i];out tags center 5;`;
+  const j = await overpassFast(q, signal);
+  if (!j) return undefined;   // couldn't ask (servers down or slow)
+  const els = (j.elements || []).filter(e => e.tags);
+  const el = els.find(e => e.tags.opening_hours) || els.sort((a, b) => Object.keys(b.tags).length - Object.keys(a.tags).length)[0];
+  if (!el) return null;
+  return { ...el.tags, _osm: el.type + '/' + el.id };
+}
+// returns tags, null (looked, nothing found) or undefined (couldn't look: every source failed)
 async function placeTags(p, signal) {
   const k = p.name + p.ll.map(v => v.toFixed(4));
   if (detailCache.has(k)) return detailCache.get(k);
-  let tags = null;
-  try { tags = await nominatimTags(p, signal); } catch (e) { if (e.name === 'AbortError') throw e; }
-  if (!tags) {   // fallback: Overpass (can be slow when busy)
-    const nm = p.name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    const q = `[out:json][timeout:6];nwr(around:80,${p.ll[1]},${p.ll[0]})["name"="${nm}"];out tags center 3;`;
-    const j = await Promise.race([overpass(q, signal), new Promise(r => setTimeout(() => r(null), 7000))]);
-    const el = j?.elements?.sort((a, b) => Object.keys(b.tags || {}).length - Object.keys(a.tags || {}).length)[0];
-    tags = el?.tags || null;
+  let tags = null, nomOk = true;
+  try { tags = await nominatimTags(p, signal); } catch (e) { if (e.name === 'AbortError') throw e; nomOk = false; }
+  // Nominatim often matches a different object (the building, a brand page) with no hours on it,
+  // so ask Overpass as well whenever we still don't have opening hours
+  if (!tags || !tags.opening_hours) {
+    const o = await overpassTags(p, signal);
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (o) tags = tags ? { ...tags, ...o, _osm: o.opening_hours ? o._osm : tags._osm } : o;
+    else if (o === undefined && !tags && !nomOk) return undefined;   // don't cache a network failure
   }
   detailCache.set(k, tags);
   return tags;
@@ -273,6 +302,7 @@ function render(p, d) {
 }
 $('psWeekBtn').onclick = () => $('psWeek').classList.toggle('open');
 async function loadDetails(p, signal) {
+  $('psHours').innerHTML = '<b>Hours</b><small>Checking…</small>'; $('psHours').hidden = false;
   try {
     // 1) Google, if a key is set up and today's allowance isn't used up
     const g = await googleDetails(p, signal).catch(e => { if (e.name === 'AbortError') throw e; return null; });
@@ -281,12 +311,18 @@ async function loadDetails(p, signal) {
     // 2) OpenStreetMap
     const t = await placeTags(p, signal);
     if (cur !== p) return;
+    if (t === undefined) { $('psHours').innerHTML = '<b>Hours</b><small>Couldn\'t check</small>'; $('psHours').hidden = false;
+      $('psSrc').textContent = 'Couldn\'t reach OpenStreetMap right now, try again in a minute'; return; }
     if (!t) { $('psHours').innerHTML = '<b>Hours</b><small>Not listed</small>'; $('psHours').hidden = false;
       $('psSrc').innerHTML = `No extra details on OpenStreetMap yet · <a href="https://www.openstreetmap.org/#map=19/${p.ll[1]}/${p.ll[0]}" target="_blank" rel="noopener">Add them</a>`; return; }
     const d = fromOsm(p, t); render(p, d);
     const ph = await photoFor(t, signal);
     if (cur === p && ph) { d.photos = [{ src: ph, credit: 'Wikimedia Commons' }]; render(p, d); }
-  } catch (e) { if (e.name !== 'AbortError' && cur === p) $('psSrc').textContent = 'Couldn\'t load extra details right now'; }
+  } catch (e) {
+    if (e.name === 'AbortError' || cur !== p) return;
+    if (/Checking/.test($('psHours').textContent)) $('psHours').innerHTML = '<b>Hours</b><small>Couldn\'t check</small>';
+    $('psSrc').textContent = 'Couldn\'t load extra details right now';
+  }
 }
 
 // ---- Google Places (optional): needs your own API key, capped per day so it stays inside Google's free allowance ----
