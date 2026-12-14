@@ -179,7 +179,7 @@ function paintPicker(apply = true) {
   const t = VI_THEMES[pkIdx];
   $('pkName').textContent = t.name; $('pkName').className = 'f-' + t.ui;
   $('pkDots').innerHTML = VI_THEMES.map((_, i) => `<i class="${i === pkIdx ? 'on' : ''}"></i>`).join('');
-  if (apply && t.id !== S.theme) setTheme(t.id);
+  if (apply && t.id !== S.theme) { setTheme(t.id); window.viFx?.('select'); }
 }
 function closePicker(keep) {
   if (!keep && pkPrevTheme && pkPrevTheme !== S.theme) setTheme(pkPrevTheme);
@@ -513,6 +513,7 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('#searchWr
 
 // ---------- routing ----------
 async function setDest(ll, name) {
+  window.viFx?.('waypoint');
   S.dest = { ll, name: name || 'Waypoint' };
   S.route = null; drawRoute();
   wpMarker.setLngLat(ll).addTo(map); wpMini.setLngLat(ll).addTo(mini);
@@ -637,6 +638,7 @@ $('dirSwap').onclick = () => {
 $('dirModeBtn').onclick = () => $('profileBtn').click();
 
 function clearRoute() {
+  if (S.dest) window.viFx?.('clear');
   if (S.camMode === 'heading') setCamMode('north');
   S.dest = null; S.route = null; wpMarker.remove(); wpMini.remove(); drawRoute();
   $('search').value = '';
@@ -827,6 +829,7 @@ $('profileBtn').addEventListener('click', () => {
 
 // ---------- pause map ----------
 function setMode(m) {
+  if (m !== S.mode) window.viFx?.(m === 'pause' ? 'open' : 'close');
   S.mode = m;
   document.body.classList.toggle('pause', m === 'pause');
   document.body.classList.toggle('drive', m === 'drive');
@@ -916,5 +919,5 @@ renderBlips(); renderWp(); areaLookup();
 if (firstRun) openPicker();
 if (location.protocol === 'file:') toast('Open with start.bat for GPS to work', 5000);
 else if (!isSecureContext) toast('Live location needs HTTPS. See README.', 5000);
-window.__vimap = { S, map, mini, onPos };   // handy for debugging in the console
+window.__vimap = { S, map, mini, onPos, PC, T, setDest, clearRoute, openDialog, setFollow };   // handy for debugging in the console
 })();
