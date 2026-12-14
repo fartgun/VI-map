@@ -181,9 +181,9 @@ function makeStyle(theme, mini) {
       OVB_ON ? { id: 'buildings-3d', type: 'fill-extrusion', source: 'ovb', 'source-layer': 'building', minzoom: 13,
         filter: ['!=', ['get', 'is_underground'], true],
         paint: {
-          'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'height'], ['*', ['get', 'num_floors'], 3.2], 6], 0, C.bld[0], 12, C.bld[1], 40, C.bld[2], 120, C.bld[3]],
-          'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.5, ['coalesce', ['get', 'height'], ['*', ['get', 'num_floors'], 3.2], 6]],
-          'fill-extrusion-base': ['coalesce', ['get', 'min_height'], 0],
+          'fill-extrusion-color': ['interpolate', ['linear'], ['case', ['has', 'height'], ['to-number', ['get', 'height'], 6], ['has', 'num_floors'], ['*', ['to-number', ['get', 'num_floors'], 2], 3.2], 6], 0, C.bld[0], 12, C.bld[1], 40, C.bld[2], 120, C.bld[3]],
+          'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.5, ['case', ['has', 'height'], ['to-number', ['get', 'height'], 6], ['has', 'num_floors'], ['*', ['to-number', ['get', 'num_floors'], 2], 3.2], 6]],
+          'fill-extrusion-base': ['case', ['has', 'min_height'], ['to-number', ['get', 'min_height'], 0], 0],
           'fill-extrusion-opacity': C.bldOpacity,
           'fill-extrusion-vertical-gradient': true
         } } :
