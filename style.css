@@ -287,7 +287,7 @@ body[data-ui=gta] #tripMeta{font-size:19px}
 #northBtn[hidden]{display:none}
 #viewBtn.on{background:var(--accent);color:var(--accentInk)}
 body.pause #fabsTop{display:none}
-body.picking #fabsTop{display:none}
+body.picking #fabsTop,body.picking #recentrePill{display:none}
 body.routing #hudRight{bottom:calc(80px + var(--safe-b))}
 @media (min-width:701px){ body.routing #fabsTop{top:calc(150px + var(--safe-t))} }
 .player.dot{width:84px;height:84px}
@@ -398,7 +398,8 @@ body[data-ui=gta] .seg button{font-size:19px}
 .seg button.on{background:var(--accent);color:var(--accentInk)}
 .pk-mid{flex:1;display:flex;flex-direction:column;align-items:center;min-width:0}
 #pkCat{color:rgba(255,255,255,.75);font:700 13px Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;text-shadow:0 1px 6px rgba(0,0,0,.6)}
-.pk-mode{width:100%;max-width:520px;background:rgba(255,255,255,.16);backdrop-filter:blur(6px);margin-top:0}
+.pk-mode{width:100%;max-width:520px;min-height:50px;box-sizing:border-box;background:rgba(255,255,255,.16);backdrop-filter:blur(6px);margin-top:0}
+.pk-round{display:grid;place-items:center;flex:none;padding:0}
 .pk-mode button{color:#fff;font:600 16px Inter,sans-serif;height:44px}
 .pk-mode button.on{background:#fff;color:#111}
 #blipTypes{grid-template-columns:repeat(auto-fill,minmax(66px,1fr));max-height:46vh;overflow-y:auto}
