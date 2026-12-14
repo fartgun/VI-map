@@ -403,7 +403,7 @@ $('recenter').addEventListener('click', () => {
 });
 setFollow(true);
 
-map.on('moveend', e => { if (e.originalEvent || !S.follow) { store.set(LS_VIEW, { c: map.getCenter().toArray(), z: map.getZoom() }); if (!S.pos) areaLookup(); } });
+map.on('moveend', e => { if (e.originalEvent || !S.follow) { store.set(LS_VIEW, { c: map.getCenter().toArray(), z: map.getZoom() }); if (PC || !S.pos) areaLookup(); } });
 
 // ---------- keep the screen on ----------
 let wakeLock = null;
@@ -425,17 +425,22 @@ let areaT, lastArea = 0, areaAbort;
 function areaLookup() {
   clearTimeout(areaT);
   areaT = setTimeout(async () => {
-    if (Date.now() - lastArea < 4000) return;
+    if (!PC && Date.now() - lastArea < 4000) return;
     lastArea = Date.now();
-    const c = S.pos || map.getCenter().toArray();
+    const c = (S.pos && !PC) ? S.pos : map.getCenter().toArray();
     try {
       areaAbort?.abort(); areaAbort = new AbortController();
-      const r = await fetch(`${PHOTON}/reverse?lon=${c[0]}&lat=${c[1]}&limit=1`, { signal: areaAbort.signal });
-      const j = await r.json(); const p = j.features?.[0]?.properties;
+      // always "town / nearest road" (or "town / county" when zoomed out)
+      const zoomedOut = !S.pos && map.getZoom() < 13;
+      const q = `${PHOTON}/reverse?lon=${c[0]}&lat=${c[1]}&limit=1` + (zoomedOut ? '' : '&layer=street');
+      let j = await (await fetch(q, { signal: areaAbort.signal })).json();
+      if (!j.features?.length && !zoomedOut) j = await (await fetch(`${PHOTON}/reverse?lon=${c[0]}&lat=${c[1]}&limit=1`, { signal: areaAbort.signal })).json();
+      const p = j.features?.[0]?.properties;
       if (!p) return;
-      const name = p.district || p.locality || p.city || p.county || p.state || p.name || 'Unknown';
-      $('areaName').textContent = name;
-      $('areaSub').textContent = p.street || (p.city && p.city !== name ? p.city : p.country) || '';
+      const town = p.district || p.locality || p.city || p.county || p.state || p.name || p.country || 'Unknown';
+      const road = p.type === 'street' ? p.name : p.street;
+      $('areaName').textContent = town;
+      $('areaSub').textContent = (!zoomedOut && road && road !== town) ? road : (p.county && p.county !== town ? p.county : (p.state || p.country || ''));
     } catch {}
   }, 600);
 }
