@@ -139,9 +139,22 @@ const wpSvg = (c, ui = T().ui, n) => ui === 'gta'
     (n ? `<text x="17" y="22.5" text-anchor="middle" font-family="Bebas Neue,sans-serif" font-size="16" fill="#111">${n}</text>` : '') + '</svg>'
   : `<svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="14" fill="${c}" stroke="#222" stroke-width="3"/>` +
     (n ? `<text x="17" y="22" text-anchor="middle" font-family="Inter,sans-serif" font-weight="700" font-size="15" fill="#fff">${n}</text>` : '<circle cx="17" cy="17" r="5" fill="#fff"/>') + '</svg>';
-// each leg of a route with stops gets its own colour, like other sat navs (first leg = the style's route colour)
-const legColour = (i, t = T()) => i === 0 ? t.c.route : i % 2 ? (t.c.route2 || t.c.route) : (t.c.route3 || t.c.route);
-const legExpr = t => ['case', ['==', ['get', 'leg'], 0], t.c.route, ['==', ['%', ['get', 'leg'], 2], 1], t.c.route2 || t.c.route, t.c.route3 || t.c.route];
+// each leg of a route with stops gets its own colour, like other sat navs: a gradient from the style's route colour
+// (first leg) to its route2 colour (last leg), so 3+ legs step smoothly between the two
+// mixed in HSL along the shorter way round the colour wheel, so pink to cyan passes through purple and blue rather than grey
+const toHsl = h => { const n = parseInt(h.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1)), hu = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [hu * 60, s, l]; };
+const fromHsl = (h, s, l) => { const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return '#' + [r, g, b].map(v => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join(''); };
+const mixHex = (a, b, f) => { if (f <= 0) return a; if (f >= 1) return b;
+  const A = toHsl(a), B = toHsl(b), dh = ((B[0] - A[0] + 540) % 360) - 180;
+  return fromHsl((A[0] + dh * f + 360) % 360, A[1] + (B[1] - A[1]) * f, A[2] + (B[2] - A[2]) * f); };
+const legColour = (i, t = T(), n = S.stops.length + 1) => n < 2 ? t.c.route : mixHex(t.c.route, t.c.route2 || t.c.route, Math.min(i, n - 1) / (n - 1));
+const legExpr = t => ['coalesce', ['get', 'c'], t.c.route];
 
 // ---------- state ----------
 const S = {
@@ -904,7 +917,7 @@ function routeData() {
   if (!S.route) return { type: 'FeatureCollection', features: [] };
   const legs = S.route.legs?.length > 1 ? S.route.legs.filter(l => l.coords.length > 1) : null;
   return { type: 'FeatureCollection', features: legs
-    ? legs.map((l, i) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: l.coords }, properties: { leg: S.route.legs.indexOf(l) } })).reverse()   // first leg drawn on top
+    ? legs.map((l, i) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: l.coords }, properties: { leg: S.route.legs.indexOf(l), c: legColour(S.route.legs.indexOf(l), T(), S.route.legs.length) } })).reverse()   // first leg drawn on top
     : [{ type: 'Feature', geometry: { type: 'LineString', coordinates: S.route.coords }, properties: { leg: 0 } }] };
 }
 function altData() {
