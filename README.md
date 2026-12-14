@@ -1,46 +1,81 @@
 # Wrapt
 
-A GTA VI style sat nav that works anywhere in the world. It has neon 3D buildings, a purple GPS route, a radar minimap, a pause-menu map and custom blips.
+Navigation with map skins. Wrapt is a free sat nav web app that works anywhere in the world, with three looks to choose from: a clean Standard map, UK road-sign style, and a GTA VI inspired game map. It runs in the browser and installs to your phone's home screen like an app.
 
-## Run it on your PC
-1. Double-click **start.bat**.
-2. Your browser opens at http://localhost:8080. Allow location when it asks.
-3. Close the black window when you're done.
+**Live:** https://fartgun.github.io/wrapt/
+
+## Phone and PC do different jobs
+- **Phone is the sat nav.** Search for a place, see the route preview (with alternative routes and drive, cycle or walk times), then press **START** for turn-by-turn directions. The map follows you, reroutes if you go off route, shows the speed limit and warns you about speed cameras.
+- **PC is for exploring.** Search, browse places and preview routes with times, but you can't start navigation. The PC version never asks for your location when it loads.
+
+## Map styles
+Pick one from **Map Select** (the style button, or `S` on PC). Styles are grouped like this:
+
+| Group | Style | Light / dark |
+|---|---|---|
+| Standard | **Standard**: a clean, Google-like map | Auto (follows your device's dark mode), Light, Dark |
+| Countries | **UK Roads**: OS road-atlas colours, UK route-number shields, Transport typeface, UK sign icons (like the sign 880 speed camera) | |
+| Games | **GTA VI**: Bebas Neue labels, pastel badge icons, crosshair cursor and map sounds | Auto (follows sunrise and sunset), Day, Night |
+
+The crosshair cursor and map sounds only appear in game styles. Places are tappable in every style.
+
+## Features
+- **Search** for addresses, postcodes, businesses and named houses (house name plus postcode). On the phone the search sheet also has Home, Work, Saved places and Nearby, plus voice search.
+- **Place cards** with opening hours, distance, contact details, photos and food hygiene ratings where available.
+- **Routes** by car, bike or on foot, with up to three alternative routes in the preview.
+- **Speed cameras** for all of Great Britain and Ireland, including average speed zones, with an approach banner and beep.
+- **3D buildings** everywhere, from Overture Maps.
+- **Blips**: drop your own saved markers. They're stored in the browser on that device.
+- **Map Details** chooses what's drawn on the map. **Settings** covers behaviour: camera alerts, alert sound, speed limit sign, crosshair, sounds and an optional Google key.
 
 ## Controls
 | Action | PC | Phone |
 |---|---|---|
-| Search | type in the top bar (`/` jumps there) | tap the top bar |
-| Pause map / back | `M` or `Esc`, or the MAP button | MAP button |
-| Set waypoint / add blip | right click the map | long press the map |
-| Recentre and follow | `C` or ◎ | ◎ |
-| Clear route | `X` | Clear in the map panel |
-| Tilt / rotate | right-drag or Ctrl+drag | two-finger drag / twist |
-| Car or walking | CAR button | CAR button |
+| Search | type in the top bar (`/` jumps there) | tap the search bar |
+| Directions | directions button next to the search bar | tap a place, then Directions |
+| Set a waypoint or add a blip | right click the map | long press the map |
+| Map style | `S` or the style button | style button |
+| Pause map / back | `M` or `Esc` | MAP button |
+| Recentre and follow | `C` | arrow button |
+| Clear route | `X` | X or END on the route bar |
+| Tilt and rotate | right-drag or Ctrl+drag | two-finger drag or twist |
 
-Blips are saved in the browser on that device.
+## Put it on your phone
+Open https://fartgun.github.io/wrapt/ in Chrome on Android, then tap **⋮ > Add to Home screen** (or the install button in the app). It opens full screen with the Wrapt icon.
 
-## Put it on your phone (free, via GitHub Pages)
-Live location on a phone needs an https link:
-1. Make a free account at github.com and create a **public** repo called `wrapt`.
-2. Click **Add file > Upload files** and drag in everything from this folder.
-3. Go to **Settings > Pages**, set Source to **Deploy from a branch**, pick **main** and **/(root)**, then Save.
-4. After about a minute it's live at `https://YOUR-NAME.github.io/wrapt/`.
-5. Open that link in Chrome on your Android, then go to **⋮ > Add to Home screen**.
+## Run it on your PC
+1. Double-click **start.bat**.
+2. Your browser opens at http://localhost:8080.
+3. Close the black window when you're done.
 
-## Data sources (all free, no keys)
-- Map tiles and 3D buildings: OpenFreeMap (OpenStreetMap data)
-- Search: Photon by Komoot
+## Smoke test
+`tests/smoke.mjs` loads the app at phone (390x844) and PC (1280x800) sizes in every map style and fails on JavaScript errors, a map that doesn't load, missing glyph files or broken layout rules (for example PC asking for location). It runs on GitHub after every push to `main` (see the Actions tab). Outside servers are mocked so the result doesn't depend on them being up.
+
+To run it yourself you need [Node.js](https://nodejs.org):
+```
+cd tests
+npm install
+npx playwright install chromium
+npm run smoke
+```
+Screenshots land in `tests/out/`. Use `LIVE=1 npm run smoke` to test against the real map and search servers instead.
+
+## Data sources
+All free unless noted:
+- Map tiles: OpenFreeMap (OpenStreetMap data)
+- 3D buildings: Overture Maps, falling back to OpenStreetMap buildings
 - Routes: FOSSGIS OSRM servers (routing.openstreetmap.de)
+- Search: Photon by Komoot, postcodes.io, Nominatim (house names and place details)
+- Places and speed limits: OpenStreetMap via the Overpass API
+- Speed cameras: OpenStreetMap, refreshed weekly by a GitHub job
+- Food hygiene ratings: Food Standards Agency
+- Google Places (optional, paid beyond the free tier): paste your own key in Settings; capped per day
 
 These are free community servers, so please keep the app for personal use and don't spam requests.
 
-## Map styles
-Pick one from **Map Select** (the layers button, or `S`):
-- **UK Roads**: OS road-atlas colours (blue motorways, green primary routes, red A roads, orange B roads), UK route-number shields, road-sign style directions in the Transport typeface, and live speed limit signs from OpenStreetMap.
-- **VI Night / VI Day**: GTA VI inspired, with Bebas Neue labels.
-
 ## Credits
 - Transport Heavy font: [AG Transport Heavy](https://github.com/smugpie/uk-ire-road-sign-fonts), derived from the UK Traffic Signs working drawings, Crown Copyright, Open Government Licence.
-- Bebas Neue and Noto Sans: SIL Open Font License.
-- Speed limits: OpenStreetMap contributors, via the Overpass API.
+- Bebas Neue and Inter: SIL Open Font License.
+- Map data: © OpenStreetMap contributors. Buildings: Overture Maps Foundation.
+
+See [ROADMAP.md](ROADMAP.md) for what's planned next.

@@ -7,8 +7,6 @@ Planned work for Wrapt, roughly in priority order. Tick things off here as they'
 - [ ] **Spoken turn-by-turn directions** (voice guidance), with an on/off switch in Settings.
 - [ ] **Installed Android app** (Trusted Web Activity via PWABuilder/Bubblewrap) for the Play Store.
 - [ ] **Show up in the Domino's driver app** as a navigation option: needs the Android app to handle `geo:`, `google.navigation:` and maps links. A website alone can't do this.
-- [ ] **Docs**: README still describes the old GTA-only app. Rewrite it for Wrapt.
-- [ ] **Smoke test** that loads the app (phone + PC sizes, all three styles) and fails on console errors.
 
 ## Griffin's testing checklist (fix anything he reports)
 Phone, in each style:
@@ -39,6 +37,7 @@ PC:
 - Optional: rename the GitHub repo to `wrapt` (Griffin does this in GitHub Settings; Pages URL becomes fartgun.github.io/wrapt/)
 
 ## Done
+- README rewritten for Wrapt; smoke test (`tests/smoke.mjs`, phone + PC in every style) runs on GitHub after each push
 - Rename to Wrapt + new icon, app-feel tweaks, CLAUDE.md
 - Alternative routes (up to 3) in route preview, phone and PC
 - Settings menu: camera alerts + sound, speed limit sign, crosshair, sounds, Google key
