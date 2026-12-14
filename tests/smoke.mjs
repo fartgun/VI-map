@@ -169,6 +169,47 @@ async function runCase(browser, origin, dev, style) {
   return { name, problems, hosts: [...seen] };
 }
 
+// Place cards must find opening hours even when Nominatim matches an object without them
+// or the first Overpass server is down, and must say "Couldn't check" (not "Not listed")
+// when nothing answers. Mocked only.
+async function checkHours(browser, origin) {
+  const problems = [];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London' });
+  await mockNetwork(ctx, origin, new Set());
+  await ctx.addInitScript(() => { try { localStorage.setItem('vimap.family.v1', '"standard"'); localStorage.setItem('vimap.view.v1', JSON.stringify({ c: [-3.4074, 53.3366], z: 15 })); localStorage.setItem('vimap.opIdx', '0'); } catch {} });
+  const ll = [-3.4074, 53.3366];
+  await ctx.route(/nominatim\.openstreetmap\.org\/search/, route => {
+    const q = new URL(route.request().url()).searchParams.get('q');
+    if (q === 'Test Pizza') return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([
+      { lat: String(ll[1]), lon: String(ll[0]), osm_type: 'way', osm_id: 1, category: 'building', type: 'yes', address: { road: 'High Street' }, extratags: {} }]) });
+    return route.fulfill({ status: 503, body: '' });
+  });
+  await ctx.route(/overpass|kumi\.systems|private\.coffee|maps\.mail\.ru/, route => {
+    const url = route.request().url();
+    if (/Test%20Pizza|Test\+Pizza/.test(url) && !/overpass-api\.de/.test(url))   // first server down, the others work
+      return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ elements: [
+        { type: 'node', id: 2, tags: { name: 'Test Pizza', amenity: 'fast_food', opening_hours: 'Mo-Su 00:00-24:00' } }] }) });
+    return route.fulfill({ status: 503, body: '' });
+  });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
+  await page.goto(origin + '/index.html', { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.viPlace, null, { timeout: 20000 });
+  const hoursFor = async name => {
+    await page.evaluate(([n, ll]) => window.viPlace.open({ name: n, ll, kind: 'poi', sub: 'Fast food' }), [name, ll]);
+    await page.waitForFunction(() => !/Checking/.test(document.getElementById('psHours').textContent), null, { timeout: 20000 }).catch(() => {});
+    const t = await page.textContent('#psHours');
+    await page.evaluate(() => window.viPlace.close());
+    return t;
+  };
+  const a = await hoursFor('Test Pizza');
+  if (!/^Open/.test(a)) problems.push(`hours from Overpass fallback not shown (got "${a}")`);
+  const b = await hoursFor('Nowhere Cafe');
+  if (!/Couldn.t check/.test(b)) problems.push(`servers down should say "Couldn't check" (got "${b}")`);
+  await ctx.close();
+  return problems;
+}
+
 // Every font folder needs all 256 glyph ranges, or MapLibre drops whole tiles.
 async function checkFonts() {
   const problems = [];
@@ -192,6 +233,11 @@ let failed = 0;
 const fontProblems = await checkFonts();
 console.log(fontProblems.length ? `FAIL  fonts\n      ${fontProblems.join('\n      ')}` : 'ok    fonts (all glyph ranges present)');
 failed += fontProblems.length ? 1 : 0;
+if (!LIVE) {
+  let hp; try { hp = await checkHours(browser, origin); } catch (e) { hp = [`test crashed: ${e.message.split('\n')[0]}`]; }
+  console.log(hp.length ? `FAIL  place hours\n      ${hp.join('\n      ')}` : 'ok    place hours (Overpass fallback, servers down)');
+  failed += hp.length ? 1 : 0;
+}
 for (const dev of DEVICES) for (const style of STYLES) {
   let r;
   try { r = await runCase(browser, origin, dev, style); }
