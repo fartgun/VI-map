@@ -249,3 +249,22 @@ html,body{height:100dvh;overscroll-behavior:none}
   #legend h2{font-size:30px}
   #ctx button{padding:15px 18px}
 }
+
+/* re-centre pill (shows when you've moved the map away) */
+#recentrePill{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(84px + var(--safe-b));z-index:5;height:48px;padding:0 20px;border-radius:24px;
+  border:var(--bw) solid var(--line);background:var(--panel);color:var(--accent);font:19px var(--font);letter-spacing:.03em;box-shadow:var(--shadow);cursor:pointer}
+body[data-ui=gta] #recentrePill{font-size:23px}
+#recentrePill[hidden]{display:none}
+/* no minimap while navigating: it only blocks the road ahead */
+body.routing #radarBox{display:none}
+#map canvas{touch-action:none}
+/* trip bar replaces search on every screen size while navigating */
+body.routing #searchWrap{display:none}
+body.routing #trip{display:flex;flex:1;max-width:520px;align-items:center;gap:10px;height:56px;padding:0 6px 0 14px;border-radius:var(--radius);
+  background:var(--panel);color:var(--ink);border:var(--bw) solid var(--line);box-shadow:var(--shadow);font-family:var(--font)}
+#trip>div{flex:1;display:flex;flex-direction:column;line-height:1.05;min-width:0}
+#tripEta{font-size:24px;font-weight:400;white-space:nowrap}
+#tripMeta{font-size:15px;color:var(--dim);white-space:nowrap}
+body[data-ui=gta] #tripEta{font-size:27px;color:var(--accent)}
+body[data-ui=gta] #tripMeta{font-size:19px}
+@media (min-width:701px){ body.routing #nav{top:calc(76px + var(--safe-t))} #recentrePill{bottom:calc(24px + var(--safe-b))} }

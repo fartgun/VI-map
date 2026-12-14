@@ -91,7 +91,7 @@ const S = {
   theme: store.get(LS_STYLE, null), snap: null, limitAt: null,
   dest: null, route: null, stepIdx: 0, lastReroute: 0, routing: false, offCount: 0,
   blips: store.get(LS_KEY, []),
-  ctxLngLat: null, ctxBlip: null, editing: null, camBusy: false
+  ctxLngLat: null, ctxBlip: null, editing: null, camBusy: false, touching: false, zoomHold: 0, nextDist: null
 };
 
 // ---------- maps ----------
@@ -279,8 +279,14 @@ function frame(now) {
     S.disp = gp;
     S.dispHead = (S.dispHead + angDiff(S.dispHead, S.heading) * (1 - Math.exp(-dt / 180)) + 360) % 360;
     player.setLngLat(gp).setRotation(S.dispHead);
-    if (S.follow && !S.camBusy) {
-      map.jumpTo(S.mode === 'drive' ? { center: gp, bearing: S.dispHead } : { center: gp });
+    // camera follows you, but never while a finger/mouse is on the map
+    if (S.follow && !S.camBusy && !S.touching) {
+      const cam = { center: gp };
+      if (S.mode === 'drive') {
+        cam.bearing = S.dispHead;
+        if (Date.now() > S.zoomHold) { const z = map.getZoom(); cam.zoom = z + (autoZoom() - z) * (1 - Math.exp(-dt / 1200)); }
+      }
+      map.jumpTo(cam);
     }
   }
   syncMini();
@@ -289,7 +295,14 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-function drivePadding() { return { top: Math.round(window.innerHeight * 0.32), bottom: 0, left: 0, right: 0 }; }
+// sat-nav style auto zoom: closer in town and near junctions, further out at speed
+function autoZoom() {
+  const mph = S.speed * 2.237;
+  let z = mph < 12 ? 17.6 : mph < 25 ? 17.2 : mph < 40 ? 16.6 : mph < 55 ? 16 : 15.4;
+  if (S.route && S.nextDist != null && S.nextDist < 300) z = Math.max(z, 17.3);
+  return z;
+}
+function drivePadding() { return { top: Math.round(window.innerHeight * 0.42), bottom: 0, left: 0, right: 0 }; }
 function followCamera(instant) {
   if (!S.pos) return;
   const drive = S.mode === 'drive';
@@ -298,8 +311,8 @@ function followCamera(instant) {
   map.easeTo({
     center: target,
     bearing: drive ? S.dispHead : map.getBearing(),
-    pitch: drive ? 60 : map.getPitch(),
-    zoom: instant || map.getZoom() < 13.5 ? 16.5 : map.getZoom(),
+    pitch: drive ? 55 : map.getPitch(),
+    zoom: drive ? autoZoom() : (instant || map.getZoom() < 13.5 ? 16.5 : map.getZoom()),
     padding: drive ? drivePadding() : { top: 0, bottom: 0, left: 0, right: 0 },
     duration: instant ? 0 : 800, essential: true
   });
@@ -322,16 +335,27 @@ function syncMini() {
   $('radarPlayer').style.visibility = S.disp ? 'visible' : 'hidden';
 }
 
-function setFollow(on) { S.follow = on; $('recenter').classList.toggle('on', on); if (!on) map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); }
+function setFollow(on) { S.follow = on; $('recenter').classList.toggle('on', on); $('recentrePill').hidden = on || !S.pos; if (!on) map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); }
+// user gestures: panning stops following; pinch/scroll zoom keeps following at your zoom for 20s
 map.on('dragstart', () => setFollow(false));
 map.on('rotatestart', e => { if (e.originalEvent) setFollow(false); });
+map.on('zoomstart', e => { if (e.originalEvent) S.zoomHold = Date.now() + 20000; });
+{
+  const box = map.getCanvasContainer(); let tt;
+  const down = () => { clearTimeout(tt); S.touching = true; };
+  const up = (ms) => () => { clearTimeout(tt); tt = setTimeout(() => { S.touching = false; }, ms); };
+  box.addEventListener('pointerdown', down, { passive: true });
+  box.addEventListener('touchstart', down, { passive: true });
+  ['pointerup', 'pointercancel', 'touchend', 'touchcancel'].forEach(ev => box.addEventListener(ev, up(400), { passive: true }));
+  box.addEventListener('wheel', () => { down(); up(500)(); }, { passive: true });
+}
 $('recenter').addEventListener('click', () => {
   if (!S.pos) { toast('No GPS fix yet'); return; }
   setFollow(true); followCamera(false);
 });
 setFollow(true);
 
-map.on('moveend', () => { store.set(LS_VIEW, { c: map.getCenter().toArray(), z: map.getZoom() }); areaLookup(); });
+map.on('moveend', e => { if (e.originalEvent || !S.follow) { store.set(LS_VIEW, { c: map.getCenter().toArray(), z: map.getZoom() }); if (!S.pos) areaLookup(); } });
 
 // ---------- keep the screen on ----------
 let wakeLock = null;
@@ -367,7 +391,7 @@ function areaLookup() {
     } catch {}
   }, 600);
 }
-setInterval(() => { if (S.pos) areaLookup(); }, 15000);
+setInterval(() => { if (S.pos) { lastArea = 0; areaLookup(); } }, 10000);
 
 // ---------- search ----------
 let searchT, searchAbort, results = [], selIdx = -1;
@@ -433,7 +457,7 @@ async function setDest(ll, name) {
     setFollow(false);
     const bb = S.route.coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(S.route.coords[0], S.route.coords[0]));
     map.fitBounds(bb, { padding: { top: 140, bottom: 130, left: 60, right: 60 }, pitch: 0, bearing: 0, duration: 1200, maxZoom: 16 });
-    setTimeout(() => { if (S.mode === 'drive' && S.route && !S.follow) { setFollow(true); followCamera(false); } }, 3000);
+    setTimeout(() => { if (S.mode === 'drive' && S.route && !S.follow && !S.touching) { S.zoomHold = 0; setFollow(true); followCamera(false); } }, 2200);
   }
 }
 let routeAbort;
@@ -516,7 +540,8 @@ function progress() {
   const { arrow, txt } = stepText(next);
   const ref = (next.ref || '').split(';')[0].replace(/\s+/g, '');
   $('navArrow').innerHTML = arrowSvg(arrow);
-  $('navDist').textContent = fmtDist(haversine(S.pos, next.maneuver.location));
+  S.nextDist = haversine(S.pos, next.maneuver.location);
+  $('navDist').textContent = fmtDist(S.nextDist);
   $('navInstr').textContent = txt;
   $('navRef').textContent = ref;
   $('nav').className = T().ui !== 'uk' ? '' : /^M\d/i.test(ref) ? 'sign-m' : /^A\d/i.test(ref) ? 'sign-p' : 'sign-l';
@@ -605,6 +630,7 @@ function renderWp() {
   $('wpClear').onclick = clearRoute;
 }
 
+$('recentrePill').addEventListener('click', () => { if (!S.pos) return; S.zoomHold = 0; setFollow(true); followCamera(false); });
 $('endTrip').addEventListener('click', () => { clearRoute(); toast('Route ended'); });
 
 // ---------- install as an app ----------
