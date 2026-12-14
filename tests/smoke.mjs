@@ -307,9 +307,15 @@ async function checkSpeedLimit(browser, origin) {
   page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
   await page.goto(origin + '/index.html', { waitUntil: 'load' });
   const sign = () => page.evaluate(() => { const el = document.getElementById('limit'); return el.hidden ? 'hidden' : (el.className === 'nsl' ? 'nsl' : el.textContent); });
+  // A real phone sends a GPS fix about every second; Playwright only sends one when the position
+  // changes. A fix that lands while another tile is still downloading is only acted on at the next
+  // fix, so send up to three fixes a few metres apart, like a car creeping forward.
   const at = async (pt, want, label) => {
-    await ctx.setGeolocation({ latitude: pt[1], longitude: pt[0] });
-    const ok = await page.waitForFunction(w => { const el = document.getElementById('limit'); return (el.hidden ? 'hidden' : el.textContent) === w; }, want, { timeout: 8000 }).then(() => true, () => false);
+    let ok = false;
+    for (let i = 0; i < 3 && !ok; i++) {
+      await ctx.setGeolocation({ latitude: pt[1] + i * 2e-6, longitude: pt[0] });
+      ok = await page.waitForFunction(w => { const el = document.getElementById('limit'); return (el.hidden ? 'hidden' : el.textContent) === w; }, want, { timeout: 4000 }).then(() => true, () => false);
+    }
     if (!ok) problems.push(`${label}: sign shows ${await sign()}, expected ${want}`);
   };
   await at(start, '20', 'Rhuddlan end (20 mph)');
