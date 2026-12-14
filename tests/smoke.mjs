@@ -444,7 +444,11 @@ async function checkGuides(browser, origin) {
     page.on('pageerror', e => problems.push(`${ui}: JS error: ${e.message}`));
     await page.goto(origin + '/index.html', { waitUntil: 'load' });
     await page.waitForFunction(() => !!window.__vimap?.S.pos && !!window.__vimap.map.getSource('turns'), null, { timeout: 20000 });
-    await page.evaluate(async end => { const v = window.__vimap; await v.setDest(end, 'Test end'); v.startNav(); }, E);
+    await page.evaluate(async end => { await window.__vimap.setDest(end, 'Test end'); }, E);
+    await page.waitForTimeout(300);
+    const pv = await page.evaluate(() => (window.__vimap.map.getSource('turns')?._data?.features || []).filter(x => x.properties.k === 'h').length);
+    if (pv !== 2) problems.push(`${ui}: route preview shows ${pv} turn arrows, expected 2`);
+    await page.evaluate(() => window.__vimap.startNav());
     for (const f of [.3, .5]) { await page.evaluate(p => window.__vimap.onPos({ coords: { latitude: p[1], longitude: p[0], accuracy: 5, speed: 10, heading: 90 } }), mid(A, J1, f)); await page.waitForTimeout(500); }
     await page.waitForTimeout(2500);
     const st = await page.evaluate(() => {

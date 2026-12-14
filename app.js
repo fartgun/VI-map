@@ -260,16 +260,21 @@ function ensureExtras(m, big) {
   if (big) {
     // turn arrows drawn on the road at each manoeuvre (Google style)
     const tc = turnCol(T());
-    try { if (m.hasImage('turn-head')) m.removeImage('turn-head'); m.addImage('turn-head', turnHead(tc), { pixelRatio: 2 }); } catch {}
+    for (const [id, img] of [['turn-head', turnHead(tc.fill)], ['turn-head-case', turnHead(tc.cas, 9)]]) {
+      try { if (m.hasImage(id)) m.removeImage(id); m.addImage(id, img, { pixelRatio: 2 }); } catch {}
+    }
     m.addSource('turns', { type: 'geojson', data: turnData() });
     const w = k => ['interpolate', ['exponential', 1.5], ['zoom'], 13, 2.5 * k, 16, 8 * k, 19, 20 * k];
+    const head = (id, img) => ({ id, type: 'symbol', source: 'turns', filter: ['==', ['get', 'k'], 'h'], minzoom: 13,
+      layout: { 'icon-image': img, 'icon-rotate': ['get', 'b'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map',
+        'icon-size': ['interpolate', ['exponential', 1.5], ['zoom'], 13, 0.4, 16, 1, 19, 2.6], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+    // outline first (shaft + head), then the white fill on top, so there's no seam where they meet
     m.addLayer({ id: 'turn-case', type: 'line', source: 'turns', filter: ['==', ['get', 'k'], 'l'], minzoom: 13,
-      layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': tc.cas, 'line-width': w(1.55) } }, before);
+      layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': tc.cas, 'line-width': w(1.5) } }, before);
+    m.addLayer(head('turn-head-case', 'turn-head-case'), before);
     m.addLayer({ id: 'turn-line', type: 'line', source: 'turns', filter: ['==', ['get', 'k'], 'l'], minzoom: 13,
       layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': tc.fill, 'line-width': w(1) } }, before);
-    m.addLayer({ id: 'turn-head', type: 'symbol', source: 'turns', filter: ['==', ['get', 'k'], 'h'], minzoom: 13,
-      layout: { 'icon-image': 'turn-head', 'icon-rotate': ['get', 'b'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map',
-        'icon-size': ['interpolate', ['exponential', 1.5], ['zoom'], 13, 0.4, 16, 1, 19, 2.6], 'icon-allow-overlap': true, 'icon-ignore-placement': true } }, before);
+    m.addLayer(head('turn-head', 'turn-head'), before);
     try { m.setSky(T().c.sky); } catch {}
   }
 }
@@ -1300,35 +1305,40 @@ function turnCol(t) {
   if (t.ui === 'gta') return { fill: '#ffffff', cas: '#111111' };
   return { fill: '#ffffff', cas: '#111111' };
 }
-function turnHead(c) {   // arrowhead: tip at the top, the middle of its base at the centre of the image
+// arrowhead: tip at the top, the middle of its base at the centre of the image. Drawn twice,
+// a slightly bigger dark one under the shaft and a white one over it, so the head and the
+// shaft join into one solid white arrow with a single outline round the whole thing.
+function turnHead(colour, grow) {
   const W = 64, H = 84, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
-  g.beginPath(); g.moveTo(W / 2, 4); g.lineTo(W - 4, H / 2); g.lineTo(4, H / 2); g.closePath();
-  g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = c.cas; g.stroke(); g.fillStyle = c.fill; g.fill();
+  g.beginPath(); g.moveTo(W / 2, 6); g.lineTo(W - 6, H / 2); g.lineTo(6, H / 2); g.closePath();
+  g.fillStyle = g.strokeStyle = colour; g.lineJoin = 'round'; g.fill();
+  if (grow) { g.lineWidth = grow; g.stroke(); }
   const d = g.getImageData(0, 0, W, H); return { width: W, height: H, data: new Uint8Array(d.data.buffer) };
 }
-// which manoeuvres get an arrow: while driving the next one (and the one straight after it
-// if it comes within 200 m); in the route preview and on PC every turn, seen when zoomed in
+const stepLen = st => st?.distance ?? (st?.geometry?.coordinates || []).reduce((d, c, i, C) => d + (i ? haversine(C[i - 1], c) : 0), 0);
+const CHAIN = 60;   // turns closer together than this (metres) share one arrow, like Google does
+// which manoeuvres get an arrow, as groups of steps that share one arrow: while driving just the
+// next one; in the route preview and on PC every turn, seen when zoomed in
 function turnSteps() {
   const R = S.route; if (!R) return [];
-  if (!S.navActive) return R.steps.map((st, i) => i).filter(i => isTurn(R.steps[i]));
+  const group = i => { const g = [i]; while (isTurn(R.steps[g[g.length - 1] + 1]) && stepLen(R.steps[g[g.length - 1]]) < CHAIN) g.push(g[g.length - 1] + 1); return g; };
+  if (S.navActive) { const i = S.stepIdx + 1; return isTurn(R.steps[i]) ? [group(i)] : []; }
   const out = [];
-  for (let i = S.stepIdx + 1; i < R.steps.length && out.length < 2; i++) {
-    const st = R.steps[i];
-    if (out.length && haversine(R.steps[out[0]].maneuver.location, st.maneuver.location) > 200) break;
-    if (isTurn(st)) out.push(i); else if (out.length || i > S.stepIdx + 1) break;
-  }
+  for (let i = 1; i < R.steps.length; i++) if (isTurn(R.steps[i])) { const g = group(i); out.push(g); i = g[g.length - 1]; }
   return out;
 }
 let turnsKey = null;
 function turnData() {
   const R = S.route, f = [];
-  for (const i of R ? turnSteps() : []) {
-    const st = R.steps[i], prev = R.steps[i - 1];
-    const back = walk((prev?.geometry?.coordinates || []).slice().reverse(), 30).reverse();
-    const fwd = walk(st.geometry?.coordinates || [], isRound(st) ? 120 : 24);
+  for (const g of R ? turnSteps() : []) {
+    const first = R.steps[g[0]], prev = R.steps[g[0] - 1], last = R.steps[g[g.length - 1]];
+    // each arrow keeps to under half of the road either side, so arrows on turns close together never overlap
+    const back = walk((prev?.geometry?.coordinates || []).slice().reverse(), Math.min(30, stepLen(prev) * 0.45)).reverse();
+    const mid = g.slice(0, -1).flatMap(i => (R.steps[i].geometry?.coordinates || []).slice(0, -1));
+    const fwd = walk(last.geometry?.coordinates || [], Math.min(isRound(last) ? 120 : 24, Math.max(8, stepLen(last) * 0.45)));
     if (fwd.length < 2) continue;
-    const C = back.length > 1 ? [...back.slice(0, -1), ...fwd] : fwd;
+    const C = [...back.slice(0, -1), ...mid, ...fwd];
     const tip = fwd[fwd.length - 1];
     f.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: C }, properties: { k: 'l' } });
     f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: tip }, properties: { k: 'h', b: bearingOf(fwd[fwd.length - 2], tip) } });
@@ -1392,7 +1402,7 @@ const bubbles = new Map();   // step object -> { marker, el, html }
 let bubTheme = null;
 function guides() {
   // arrows on the road
-  const ts = turnSteps(), key = S.route ? (S.navActive ? 'n' : 'p') + ts.join(',') + S.theme : '';
+  const ts = turnSteps(), key = S.route ? (S.navActive ? 'n' : 'p') + ts.map(g => g.join('+')).join(',') + S.theme : '';
   if (key !== turnsKey) { turnsKey = key; map.getSource('turns')?.setData(turnData()); }
   // bubbles
   const want = PC ? [] : bubbleSteps().map(i => S.route.steps[i]);
