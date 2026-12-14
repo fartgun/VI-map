@@ -1,4 +1,4 @@
-// Map styles for VI Map, on OpenFreeMap vector tiles (OpenStreetMap / OpenMapTiles schema).
+// Map styles for Wrapt, on OpenFreeMap vector tiles (OpenStreetMap / OpenMapTiles schema).
 // Labels use our own glyph files in /fonts (Transport Heavy for UK, Bebas Neue for VI).
 (function () {
 // street furniture and other clutter we never draw as places

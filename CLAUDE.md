@@ -1,0 +1,42 @@
+# Wrapt (repo: fartgun/VI-map)
+
+Navigation web app with "map skins": game-inspired (GTA VI style), UK road-sign and Standard (Google-like) maps.
+Live at https://fartgun.github.io/VI-map/ (GitHub Pages, deploys automatically on push to `main`).
+Owner: Griffin (Prestatyn, North Wales). Drives for Domino's, so phone navigation matters most.
+
+## Product rules (don't break these)
+- **Phone = navigation.** Route preview first, then START for turn-by-turn. Travel mode (drive/cycle/walk) is picked in the preview only.
+- **PC = explorer only.** Routes can be previewed with times, never started. PC must not ask for location on load.
+- Style families, in this order: Standard (Auto/Light/Dark, Auto follows device dark mode), UK Roads, GTA VI (Auto/Day/Night, Auto follows sunrise/sunset). Grouped as Standard / Countries / Games; more of each will be added.
+- Everything in a style must match it: UK Roads uses UK road-sign look (Transport font, UK sign icons like the sign 880 speed camera); GTA VI uses Bebas Neue, pastel badge icons, cursor + sounds.
+- Crosshair cursor and map sounds exist only in game styles. Places are tappable in every style.
+- Map Details = what's drawn on the map. Settings = behaviour (camera alerts, alert sound, speed limit sign, crosshair, sounds, Google key).
+- Griffin dislikes em dashes in UI text. Keep copy plain and British English.
+
+## Files
+- `index.html` - markup. Scripts load in order: maplibre (unpkg 4.7.1), pmtiles, `mapstyle.js`, `app.js`, `gta.js`, `places.js`. Bump the `?v=` numbers on every release.
+- `mapstyle.js` - themes (`THEMES`), `makeStyle()`, POI icon glyphs (`GLYPH`, `BY_SUB`, `BY_CLASS`, `TINT`), Overture buildings source.
+- `app.js` - core: location, follow camera, routing (FOSSGIS OSRM car/bike/foot, alternatives in preview), search (Photon + postcodes.io + Nominatim house names), PC directions panel, blips, picker. Debug handle: `window.__vimap`.
+- `gta.js` - Web Audio sounds, crosshair cursor, phone selection card, place clicks.
+- `places.js` - place cards (OSM via Nominatim/Overpass, optional Google Places), Map Details, Settings, speed cameras + alerts, voice search, phone search sheet (Home/Work/Saved/Nearby), app-feel bits.
+- `style.css` - all styling. Theme tokens on `body[data-ui=std|uk|gta][data-mode=light|dark]`; `body.pc` / `body.phone` for layout.
+- `sw.js` - service worker (network-first). Bump `CACHE` name (`vimap-vNN`) on every release.
+- `fonts/` - hand-made SDF glyph PBFs (all 256 ranges must exist or MapLibre drops whole tiles). Generator: `tools/glyphs.py`.
+- `cams-gb.json` - all GB/Ireland speed cameras, refreshed weekly by `.github/workflows/cams.yml` (`tools/fetch_cams.py`).
+- `ROADMAP.md` - planned work.
+
+## Data sources (all free unless noted)
+- Map tiles: OpenFreeMap (`https://tiles.openfreemap.org/planet`, OpenMapTiles schema).
+- 3D buildings: Overture Maps PMTiles (release from `https://stac.overturemaps.org/catalog.json`), falls back to OSM buildings.
+- Routing: `routing.openstreetmap.de/routed-car|routed-bike|routed-foot`.
+- Search: Photon (komoot), postcodes.io, Nominatim (max 1 request/second, only for house-name lookups and place details).
+- Overpass: several mirrors in `OVERPASS` (app.js); some are often down, the app remembers the last one that worked.
+- Google Places (optional, paid beyond free tier): user pastes a key in Settings; capped per day.
+
+## Testing
+- Playwright harness lives outside the repo in the original session; recreate with mocked network if needed.
+- Always check: phone (390x844) and PC (1280x800), all three styles, no console errors.
+- Real-data checks on the live site after deploy.
+
+## Deploy
+`git push` to `main` -> GitHub Pages builds in about a minute. Then hard refresh twice (service worker).

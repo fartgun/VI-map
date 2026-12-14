@@ -751,4 +751,20 @@ $('pickOk').onclick = () => {
 
 // ============ route preview: travel-mode buttons on the phone ============
 // (the buttons themselves are painted by app.js)
+
+// ============ app feel ============
+// status bar colour follows the map style
+const meta = document.querySelector('meta[name=theme-color]');
+const paintBar = () => { const dark = document.body.dataset.mode === 'dark' || document.body.dataset.ui === 'gta'; if (meta) meta.content = dark ? '#0f0f14' : '#ffffff'; };
+new MutationObserver(paintBar).observe(document.body, { attributes: true, attributeFilter: ['data-ui', 'data-mode'] }); paintBar();
+// one-time tip to install as an app (only in a normal browser tab on a phone)
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+if (!PC && !standalone && !store.get('vimap.installTip', false)) setTimeout(() => {
+  store.set('vimap.installTip', true);
+  V.toast(/iPhone|iPad/.test(navigator.userAgent) ? 'Tip: tap Share, then "Add to Home Screen" to use Wrapt as an app' : 'Tip: open the browser menu and tap "Install app" or "Add to Home screen" for the full Wrapt app', 7000);
+}, 4000);
+// home-screen shortcuts
+const go = new URLSearchParams(location.search).get('go');
+if (go === 'search') setTimeout(() => $('search').focus(), 600);
+if (go === 'home') setTimeout(() => { const h = S.blips.find(b => b.type === 'home'); if (h) V.setDest(h.ll, h.name); else V.toast('Set your home first: tap search, then Add Home'); }, 1500);
 })();

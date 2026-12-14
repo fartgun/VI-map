@@ -1,4 +1,4 @@
-# VI Map
+# Wrapt
 
 A GTA VI style sat nav that works anywhere in the world. It has neon 3D buildings, a purple GPS route, a radar minimap, a pause-menu map and custom blips.
 

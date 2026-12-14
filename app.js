@@ -203,6 +203,19 @@ function ensureExtras(m, big) {
   try { if (!m.getStyle()?.layers?.length) return; } catch { return; }
   try { m.addSource('route', { type: 'geojson', data: routeData() }); } catch { return; }
   const before = big && m.getLayer('buildings-3d') ? 'buildings-3d' : undefined;
+  if (big) {
+    m.addSource('route-alts', { type: 'geojson', data: altData() });
+    m.addLayer({ id: 'route-alts-case', type: 'line', source: 'route-alts', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#5f6673', 'line-width': 11 } }, before);
+    m.addLayer({ id: 'route-alts', type: 'line', source: 'route-alts', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#aab3c2', 'line-width': 7 } }, before);
+    m.addLayer({ id: 'route-alts-label', type: 'symbol', source: 'route-alts',
+      layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 't'], 'text-font': [T().fontBold || T().font || 'Inter SemiBold'], 'text-size': 14 },
+      paint: { 'text-color': '#111', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
+    m.on('click', 'route-alts', e => { const f = e.features?.[0]; if (f) pickAlt(+f.properties.i); });
+    m.on('mouseenter', 'route-alts', () => m.getCanvas().style.cursor = 'pointer');
+    m.on('mouseleave', 'route-alts', () => m.getCanvas().style.cursor = '');
+  }
   m.addLayer({ id: 'route-case', type: 'line', source: 'route',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': T().c.routeCase, 'line-width': big ? 14 : 8 } }, before);
@@ -756,7 +769,7 @@ async function setDest(ll, name) {
 // phone: start turn-by-turn after the preview
 function startNav() {
   if (!S.route) return;
-  S.navActive = true; document.body.classList.remove('preview');
+  S.navActive = true; S.alts = null; drawRoute(); document.body.classList.remove('preview');
   window.viFx?.('select'); S.zoomHold = 0; setCamMode('heading');
 }
 // times for every travel mode (shown on the mode buttons)
@@ -794,11 +807,13 @@ async function route() {
     // tell the router which way we're facing so it doesn't send us into a U-turn
     const moving = !PC && S.navActive && S.profile !== 'foot' && S.speed > 2;
     const brg = moving ? `&bearings=${Math.round(S.heading)},60;` : '';
-    const url = `${ROUTERS[S.profile]}${origin[0]},${origin[1]};${S.dest.ll[0]},${S.dest.ll[1]}?overview=full&geometries=geojson&steps=true${brg}`;
+    const alts = !S.navActive ? '&alternatives=3' : '';
+    const url = `${ROUTERS[S.profile]}${origin[0]},${origin[1]};${S.dest.ll[0]},${S.dest.ll[1]}?overview=full&geometries=geojson&steps=true${alts}${brg}`;
     const r = await fetch(url, { signal: routeAbort.signal }); const j = await r.json();
     if (j.code !== 'Ok' || !j.routes?.length) { if (!S.route) toast('No route found to there.'); return; }
-    const rt = j.routes[0];
-    S.route = { coords: rt.geometry.coordinates, dist: rt.distance, dur: rt.duration, steps: rt.legs.flatMap(l => l.steps) };
+    const mk = rt => ({ coords: rt.geometry.coordinates, dist: rt.distance, dur: rt.duration, steps: rt.legs.flatMap(l => l.steps) });
+    if (!S.navActive) { S.alts = j.routes.slice(0, 3).map(mk); S.altIdx = 0; } else S.alts = null;
+    S.route = S.alts ? S.alts[0] : mk(j.routes[0]);
     S.stepIdx = 0; S.offCount = 0; S.lastReroute = Date.now();
     drawRoute(); if (PC) renderDirections(); else progress();
     if (PC || !S.navActive) modeTimes();
@@ -808,7 +823,25 @@ async function route() {
 function routeData() {
   return { type: 'FeatureCollection', features: S.route ? [{ type: 'Feature', geometry: { type: 'LineString', coordinates: S.route.coords }, properties: {} }] : [] };
 }
+function altData() {
+  const f = (S.alts || []).map((r, i) => i === S.altIdx ? null : { type: 'Feature', geometry: { type: 'LineString', coordinates: r.coords }, properties: { i, t: fmtTime(r.dur) } }).filter(Boolean);
+  return { type: 'FeatureCollection', features: S.route && !S.navActive ? f : [] };
+}
+function pickAlt(i) {
+  if (!S.alts?.[i] || i === S.altIdx) return;
+  S.altIdx = i; S.route = S.alts[i]; S.stepIdx = 0; window.viFx?.('select');
+  drawRoute(); if (PC) renderDirections(); else progress(); paintAlts();
+}
+function paintAlts() {
+  const box = $(PC ? 'altListPc' : 'altList'); if (!box) return;
+  const a = S.alts || [];
+  box.hidden = a.length < 2 || S.navActive || !S.route;
+  const best = Math.min(...a.map(r => r.dur));
+  box.innerHTML = a.map((r, i) => `<button data-alt="${i}" class="${i === S.altIdx ? 'on' : ''}"><b>${esc(fmtTime(r.dur))}</b><small>${esc(fmtDist(r.dist))}${r.dur === best ? ' · fastest' : ' · +' + esc(fmtTime(r.dur - best))}</small></button>`).join('');
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-alt]'); if (b) pickAlt(+b.dataset.alt); });
 function drawRoute() {
+  map.getSource('route-alts')?.setData(altData()); paintAlts();
   const d = routeData();
   [map, mini].forEach(m => m.getSource('route')?.setData(d));
   $('nav').hidden = !S.route;
@@ -888,7 +921,7 @@ $('dirSwap').onclick = () => {
 
 
 function clearRoute() {
-  S.navActive = false; document.body.classList.remove('preview');
+  S.navActive = false; S.alts = null; document.body.classList.remove('preview');
   if (S.dest) window.viFx?.('clear');
   if (S.camMode === 'heading') setCamMode('north');
   S.dest = null; S.route = null; wpMarker.remove(); wpMini.remove(); drawRoute();
@@ -1066,7 +1099,7 @@ $('installBtn').addEventListener('click', async () => {
   if (r && r.outcome === 'accepted') $('installBtn').hidden = true;
   installEvt = null;
 });
-window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; toast('VI Map installed'); });
+window.addEventListener('appinstalled', () => { $('installBtn').hidden = true; toast('Wrapt installed'); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // ---------- profile ----------

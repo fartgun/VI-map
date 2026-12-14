@@ -133,6 +133,7 @@ if (PC) {
   });
   box.addEventListener('mouseleave', () => { mouse = null; });
   map.on('click', e => {
+    if (map.getLayer('route-alts') && map.queryRenderedFeatures(e.point, { layers: ['route-alts'] }).length) return;   // picking another route
     const t = findTarget(e.point);
     if (t && t.kind === 'waypoint') { if (curOn()) V.clearRoute(); return; }   // click the waypoint again to remove it
     if (t) { window.viFx('select'); openT(t); return; }                         // any style: click a place for its card
