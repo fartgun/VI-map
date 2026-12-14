@@ -92,9 +92,15 @@ body[data-ui=uk] #areaSub{font-size:13px;color:#333}
 #speed{background:var(--panel);color:var(--ink);border-radius:var(--radius);padding:3px 12px;font-family:var(--font);text-align:center;border:var(--bw) solid var(--line);box-shadow:var(--shadow)}
 #speed b{font-size:28px;display:block;line-height:1.1;font-weight:400}
 #speed small{font-size:12px;color:var(--dim)}
+/* speeding: amber over the limit, red at limit + 10% + 2 mph */
+#speed{transition:background-color .3s,color .3s,border-color .3s}
+#speed.near{background:#ffb81c;color:#000;border-color:#000}
+#speed.over{background:#d4202a;color:#fff;border-color:#fff}
+#speed.near small,#speed.over small{color:inherit;opacity:.85}
 /* UK speed limit roundel */
 #limit{width:68px;height:68px;border-radius:50%;background:#fff;border:8px solid #d4202a;display:grid;place-items:center;
-  font:30px/1 'Transport',sans-serif;color:#000;box-shadow:0 0 0 1.5px #fff,0 3px 10px rgba(0,0,0,.4);letter-spacing:-.02em}
+  font:30px/1 'Transport',sans-serif;color:#000;box-shadow:0 0 0 1.5px #fff,0 3px 10px rgba(0,0,0,.4);letter-spacing:-.02em;
+  padding-top:.3em} /* Transport's line box sits high: nudge the digits to the optical centre */
 #limit[hidden]{display:none}
 #limit.nsl{border:2px solid #000;background:#fff linear-gradient(135deg,transparent 41%,#000 41%,#000 59%,transparent 59%)}
 

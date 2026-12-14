@@ -314,6 +314,15 @@ async function checkSpeedLimit(browser, origin) {
   };
   await at(start, '20', 'Rhuddlan end (20 mph)');
   for (const pt of LONG_ACRES.slow.slice(3)) await at(pt, '20', 'Rhuddlan end (20 mph)');
+  // speeding colours on the 20 mph road: amber over the limit, red at 20 x 1.1 + 2 = 24 mph
+  for (const [mph, want] of [[20, ''], [21, 'near'], [23, 'near'], [24, 'over'], [40, 'over'], [15, '']]) {
+    await page.evaluate(v => { window.__vimap.S.speed = v / 2.23694; }, mph);
+    await ctx.setGeolocation({ latitude: LONG_ACRES.slow[6][1] + mph * 1e-7, longitude: LONG_ACRES.slow[6][0] });
+    const got = await page.waitForFunction(w => { const el = document.getElementById('speed'); return (el.classList.contains('over') ? 'over' : el.classList.contains('near') ? 'near' : '') === w; }, want, { timeout: 5000 })
+      .then(() => want, () => page.evaluate(() => document.getElementById('speed').className));
+    if (got !== want) problems.push(`${mph} mph in a 20: speed box is "${got}", expected "${want || 'normal'}"`);
+  }
+  await page.evaluate(() => { window.__vimap.S.speed = 0; });
   for (const pt of LONG_ACRES.fast.slice(1)) await at(pt, '60', `Long Acres Road at ${pt}`);
   if (calls > 4) problems.push(`${calls} Overpass requests for a 2 km drive (should be one per tile)`);
   down = true;   // all servers rate limited, then we drive 2 km on into a tile we never downloaded
@@ -492,7 +501,7 @@ if (!LIVE) {
   console.log(hd.length ? `FAIL  heading at stops\n      ${hd.join('\n      ')}` : 'ok    heading (kept at stops, walking uses compass, smooth turns)');
   failed += hd.length ? 1 : 0;
   let sp; try { sp = await checkSpeedLimit(browser, origin); } catch (e) { sp = [`test crashed: ${e.message.split('\n')[0]}`]; }
-  console.log(sp.length ? `FAIL  speed limit\n      ${sp.join('\n      ')}` : 'ok    speed limit (tile cache, 20 to 60 mph near Rhuddlan, servers down)');
+  console.log(sp.length ? `FAIL  speed limit\n      ${sp.join('\n      ')}` : 'ok    speed limit (tile cache, 20 to 60 mph near Rhuddlan, speeding colours, servers down)');
   failed += sp.length ? 1 : 0;
   let tr; try { tr = await checkTrail(browser, origin); } catch (e) { tr = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(tr.length ? `FAIL  route trail\n      ${tr.join('\n      ')}` : 'ok    route trail (line starts at the arrow, faded trail kept through reroutes)');

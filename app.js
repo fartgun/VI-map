@@ -1394,7 +1394,7 @@ function parseLimit(v, hw, type) {
   if (!v) return hw === 'motorway' ? { n: 70 } : null;
   v = String(v).toLowerCase();
   if (/motorway/.test(v)) return { n: 70 };
-  if (/nsl|national/.test(v)) return { nsl: true };
+  if (/nsl|national/.test(v)) return { nsl: true, n: /dual/.test(v) ? 70 : 60 }; // cars: 60 single carriageway, 70 dual
   if (/walk/.test(v)) return null;
   const m = v.match(/(\d+)/); if (!m) return null;
   return { n: /km|kph/.test(v) ? Math.round(+m[1] / 1.609) : +m[1] };
@@ -1464,12 +1464,20 @@ function speedLimit() {
   const m = limMatch(p);
   if (m === undefined) { // no road data here yet: never leave an old road's limit up once we've moved on
     if (limCur && haversine(limCur.p, p) > 150) { el.hidden = true; limCur = null; }
-    return;
+    speedColour(); return;
   }
-  if (!m || !m.lim) { el.hidden = true; limCur = m ? { id: m.id, p } : null; return; }
-  limCur = { id: m.id, p };
+  if (!m || !m.lim) { el.hidden = true; limCur = m ? { id: m.id, p } : null; speedColour(); return; }
+  limCur = { id: m.id, p, n: m.lim.n };
   const lim = m.lim;
   el.hidden = false; el.className = lim.nsl ? 'nsl' : ''; el.textContent = lim.nsl ? '' : lim.n; el.title = lim.nsl ? 'National speed limit' : lim.n + ' mph limit';
+  speedColour();
+}
+// amber when over the limit, red at the "10% + 2" enforcement line (e.g. 35 in a 30, 46 in a 40)
+function speedColour() {
+  const mph = Math.round((S.speed || 0) * 2.23694), n = limCur && limCur.n;
+  const cls = !n || mph <= n ? '' : mph >= n * 1.1 + 2 ? 'over' : 'near';
+  const el = $('speed');
+  if (el.dataset.over !== cls) { el.dataset.over = cls; el.classList.toggle('near', cls === 'near'); el.classList.toggle('over', cls === 'over'); }
 }
 
 function renderWp() {
