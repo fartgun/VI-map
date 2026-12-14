@@ -366,6 +366,98 @@ async function checkTrail(browser, origin) {
   return problems;
 }
 
+// Bus stops stay hidden with Public transport off (browsing and navigating), and while navigating
+// the map only shows places a driver needs (fuel, car parks, big landmarks). Mocked only.
+async function checkQuietNav(browser, origin) {
+  const problems = [];
+  const line = LONG_ACRES.fast, start = line[0];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London',
+    geolocation: { latitude: start[1], longitude: start[0] }, permissions: ['geolocation'] });
+  await mockNetwork(ctx, origin, new Set());
+  const step = (type, loc, g) => ({ name: 'Long Acres Road', distance: 500, duration: 40, maneuver: { type, modifier: 'straight', location: loc }, geometry: { type: 'LineString', coordinates: g } });
+  const body = JSON.stringify({ code: 'Ok', routes: [{ duration: 200, distance: 2000, geometry: { type: 'LineString', coordinates: line },
+    legs: [{ duration: 200, distance: 2000, steps: [step('depart', line[0], line), step('arrive', line[line.length - 1], [line[line.length - 1], line[line.length - 1]])] }] }] });
+  await ctx.route(/routing\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body }));
+  const page = await ctx.newPage();
+  page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
+  await page.goto(origin + '/index.html', { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__vimap?.S.pos && !!window.__vimap.map.getLayer('x-parking'), null, { timeout: 20000 });
+  const state = () => page.evaluate(() => { const m = window.__vimap.map;
+    return { poi: ['poi-15', 'poi-16', 'poi-17'].map(id => JSON.stringify(m.getFilter(id))), transit: JSON.stringify(m.getFilter('x-transit')),
+      parking: m.getLayoutProperty('x-parking', 'visibility') }; });
+  const busHidden = f => /\["!",\["match",\["get","class"\],\["bus"/.test(f);
+  let s = await state();
+  if (!s.poi.every(busHidden)) problems.push('browsing: bus stops not filtered out of places with Public transport off');
+  if (s.poi.some(f => f.includes('"fuel"'))) problems.push('browsing: places already cut down to the driving list');
+  await page.evaluate(async end => { const v = window.__vimap; await v.setDest(end, 'Test end'); v.startNav(); }, line[line.length - 1]);
+  await page.waitForTimeout(300);
+  s = await state();
+  if (!s.poi.every(busHidden)) problems.push('navigating: bus stops showing with Public transport off');
+  if (!s.poi.every(f => f.includes('"fuel"'))) problems.push('navigating: every place still showing (should be fuel, car parks, landmarks)');
+  if (s.parking !== 'visible') problems.push('navigating: car parks not shown');
+  if (!/"bus"/.test(s.transit)) problems.push('navigating: bus stops not hidden from the Public transport layer');
+  await page.screenshot({ path: path.join(OUT, 'quiet-nav.png') });
+  await page.evaluate(() => window.__vimap.clearRoute());
+  s = await state();
+  if (s.poi.some(f => f.includes('"fuel"'))) problems.push('after ending the route: places still cut down');
+  if (s.parking === 'visible') problems.push('after ending the route: car parks still shown with Car parks off');
+  await ctx.close();
+  return problems;
+}
+
+// Navigating: a turn arrow is drawn on the road at the next manoeuvre, and bubbles name the
+// next roads, with a traffic light icon where OSM has signals at the junction. Mocked only.
+async function checkGuides(browser, origin) {
+  const problems = [];
+  const A = [-3.4120, 53.3330], J1 = [-3.4080, 53.3330], J2 = [-3.4080, 53.3305], E = [-3.4030, 53.3305];
+  const mid = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  const seg = (a, b) => [0, .25, .5, .75, 1].map(f => mid(a, b, f));
+  const step = (type, modifier, loc, g, name, ref) => ({ name, ref, distance: 250, duration: 30, maneuver: { type, modifier, location: loc }, geometry: { type: 'LineString', coordinates: g } });
+  const coords = [...seg(A, J1), ...seg(J1, J2).slice(1), ...seg(J2, E).slice(1)];
+  const body = JSON.stringify({ code: 'Ok', routes: [{ duration: 120, distance: 900, geometry: { type: 'LineString', coordinates: coords },
+    legs: [{ duration: 120, distance: 900, steps: [step('depart', 'straight', A, seg(A, J1), 'Ffordd Las', ''), step('turn', 'right', J1, seg(J1, J2), 'Tynewydd Road', 'B5118'),
+      step('turn', 'left', J2, seg(J2, E), 'Rhyl Coast Road', 'A548'), step('arrive', 'straight', E, [E, E], '', '')] }] }] });
+  for (const [family, mode, ui] of [['standard', 'dark', 'std'], ['uk', null, 'uk'], ['gta6', 'night', 'gta']]) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London',
+      geolocation: { latitude: A[1], longitude: A[0] }, permissions: ['geolocation'] });
+    await mockNetwork(ctx, origin, new Set());
+    await ctx.addInitScript(([f, m]) => { try { localStorage.setItem('vimap.family.v1', JSON.stringify(f)); if (m) localStorage.setItem('vimap.modes.v1', JSON.stringify({ [f]: m })); } catch {} }, [family, mode]);
+    await ctx.route(/routing\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body }));
+    await ctx.route(/overpass|kumi\.systems|private\.coffee|maps\.mail\.ru/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ elements: [{ type: 'node', id: 1, lat: J2[1] + 0.0001, lon: J2[0], tags: { highway: 'traffic_signals' } }] }) }));
+    const page = await ctx.newPage();
+    page.on('pageerror', e => problems.push(`${ui}: JS error: ${e.message}`));
+    await page.goto(origin + '/index.html', { waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.__vimap?.S.pos && !!window.__vimap.map.getSource('turns'), null, { timeout: 20000 });
+    await page.evaluate(async end => { const v = window.__vimap; await v.setDest(end, 'Test end'); v.startNav(); }, E);
+    for (const f of [.3, .5]) { await page.evaluate(p => window.__vimap.onPos({ coords: { latitude: p[1], longitude: p[0], accuracy: 5, speed: 10, heading: 90 } }), mid(A, J1, f)); await page.waitForTimeout(500); }
+    await page.waitForTimeout(2500);
+    const st = await page.evaluate(() => {
+      const f = window.__vimap.map.getSource('turns')?._data?.features || [];
+      return { lines: f.filter(x => x.properties.k === 'l').length, heads: f.filter(x => x.properties.k === 'h').map(x => Math.round(x.properties.b)),
+        bubs: [...document.querySelectorAll('.bubMark .bub')].map(b => ({ t: b.textContent, sig: !!b.querySelector('.ic') })) };
+    });
+    if (st.lines < 1 || !st.heads.length) problems.push(`${ui}: no turn arrow on the road (${st.lines} lines, ${st.heads.length} heads)`);
+    else if (Math.abs(((st.heads[0] - 180 + 540) % 360) - 180) > 10) problems.push(`${ui}: turn arrow points ${st.heads[0]}°, expected about 180° (turning right, heading south)`);
+    if (st.bubs.length !== 2) problems.push(`${ui}: expected 2 road bubbles, got ${st.bubs.length} (${st.bubs.map(b => b.t)})`);
+    else {
+      if (!/Tynewydd/i.test(st.bubs[0].t) || !/B5118/.test(st.bubs[0].t)) problems.push(`${ui}: first bubble reads "${st.bubs[0].t}"`);
+      if (!/Rhyl Coast/i.test(st.bubs[1].t)) problems.push(`${ui}: second bubble reads "${st.bubs[1].t}"`);
+      if (!st.bubs[1].sig) problems.push(`${ui}: no traffic light icon on the bubble at the lights`);
+      if (st.bubs[0].sig) problems.push(`${ui}: traffic light icon on a junction without lights`);
+    }
+    await page.screenshot({ path: path.join(OUT, `guides-${ui}.png`) });
+    // round the corner: only the road at the lights is left to name
+    for (const p of [J1, mid(J1, J2, .3), mid(J1, J2, .5)]) { await page.evaluate(p => window.__vimap.onPos({ coords: { latitude: p[1], longitude: p[0], accuracy: 5, speed: 10, heading: 180 } }), p); await page.waitForTimeout(500); }
+    await page.waitForTimeout(2000);
+    const left = await page.evaluate(() => [...document.querySelectorAll('.bubMark .bub')].map(b => b.textContent));
+    if (left.length !== 1 || !/Rhyl Coast/i.test(left[0])) problems.push(`${ui}: after the first turn the bubbles read ${JSON.stringify(left)}`);
+    await page.screenshot({ path: path.join(OUT, `guides-${ui}-lights.png`) });
+    await ctx.close();
+  }
+  return problems;
+}
+
 // Every font folder needs all 256 glyph ranges, or MapLibre drops whole tiles.
 async function checkFonts() {
   const problems = [];
@@ -405,6 +497,12 @@ if (!LIVE) {
   let tr; try { tr = await checkTrail(browser, origin); } catch (e) { tr = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(tr.length ? `FAIL  route trail\n      ${tr.join('\n      ')}` : 'ok    route trail (line starts at the arrow, faded trail kept through reroutes)');
   failed += tr.length ? 1 : 0;
+  let qn; try { qn = await checkQuietNav(browser, origin); } catch (e) { qn = [`test crashed: ${e.message.split('\n')[0]}`]; }
+  console.log(qn.length ? `FAIL  quiet map\n      ${qn.join('\n      ')}` : 'ok    quiet map (no bus stops with transport off, driving shows fuel/car parks/landmarks)');
+  failed += qn.length ? 1 : 0;
+  let gd; try { gd = await checkGuides(browser, origin); } catch (e) { gd = [`test crashed: ${e.message.split('\n')[0]}`]; }
+  console.log(gd.length ? `FAIL  turn arrows + road bubbles\n      ${gd.join('\n      ')}` : 'ok    turn arrows + road bubbles (arrow on the road, next roads named, traffic lights shown)');
+  failed += gd.length ? 1 : 0;
 }
 for (const dev of DEVICES) for (const style of STYLES) {
   let r;

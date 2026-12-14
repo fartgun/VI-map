@@ -31,7 +31,7 @@ const IC = {
 
 // ============ settings: Map Details ============
 const LS_D = 'vimap.details.v1';
-const D = Object.assign({ crosshair: true, places: true, b3d: true, transit: false, bike: false, parking: false, saved: true, lights: false, limit: true, cams: true, camAlerts: true, camSound: true }, store.get(LS_D, {}));
+const D = Object.assign({ crosshair: true, places: true, b3d: true, transit: false, bike: false, parking: false, saved: true, lights: false, limit: true, cams: true, camAlerts: true, camSound: true, quietNav: true }, store.get(LS_D, {}));
 window.viDetails = D;
 // speed camera state (declared early: the map layer code below uses it on load)
 const LS_CAM = 'vimap.cams.v3', CELL = 0.5, CAM_DAYS = 14;
@@ -459,6 +459,7 @@ setS.innerHTML = `<div class="grab"></div>
     ${sw('setCamAlerts', 'Speed camera alerts', 'Warns you when driving towards a camera', (window.VI_GLYPH || {}).speedcam || '')}
     ${sw('setCamSound', 'Alert sound', 'Beep and vibrate with the warning', 'M3 9h4l5-4v14l-5-4H3zm13.5 3a4.5 4.5 0 00-2.5-4v8a4.5 4.5 0 002.5-4z')}
     ${sw('setVoice', 'Spoken directions', 'Read out each turn while you drive', 'M12 2a3 3 0 013 3v6a3 3 0 01-6 0V5a3 3 0 013-3zm-7 9h2a5 5 0 0010 0h2a7 7 0 01-6 6.9V21h-2v-3.1A7 7 0 015 11z')}
+    ${sw('setQuiet', 'Quiet map while driving', 'Only show fuel, car parks and big landmarks during a route', 'M12 2a7 7 0 017 7c0 5-7 13-7 13S5 14 5 9a7 7 0 017-7zm0 4.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z')}
     ${sw('setLimit', 'Speed limit sign', 'Show the limit for the road you are on', 'M12 2a10 10 0 110 20 10 10 0 010-20zm0 3a7 7 0 100 14 7 7 0 000-14z')}
   </div>
   <div class="set-g phone-only" id="setVoiceBox">
@@ -479,7 +480,7 @@ setS.innerHTML = `<div class="grab"></div>
   </div>`;
 document.body.appendChild(setS);
 function paintSettings() {
-  $('setCamAlerts').checked = !!D.camAlerts; $('setCamSound').checked = D.camSound !== false; $('setLimit').checked = D.limit !== false;
+  $('setCamAlerts').checked = !!D.camAlerts; $('setCamSound').checked = D.camSound !== false; $('setLimit').checked = D.limit !== false; $('setQuiet').checked = D.quietNav !== false;
   const vo = window.viVoice;
   $('setVoice').checked = !!vo?.on; $('setVoiceBox').hidden = !vo?.supported;
   if (vo) $('setVoiceName').innerHTML = '<option value="">Automatic (British English)</option>' + vo.list().map(v => `<option value="${esc(v.uri)}"${v.uri === vo.voice ? ' selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('');
@@ -501,6 +502,7 @@ $('setCamSound').onchange = e => { D.camSound = e.target.checked; saveD(); };
 $('setVoice').onchange = e => { window.viVoice?.setOn(e.target.checked); if (e.target.checked) window.viVoice?.test(); };
 $('setVoiceName').onchange = e => window.viVoice?.setVoice(e.target.value);
 $('setVoiceTest').onclick = () => window.viVoice?.test();
+$('setQuiet').onchange = e => { D.quietNav = e.target.checked; saveD(); applyDetails(); };
 $('setLimit').onchange = e => { D.limit = e.target.checked; saveD(); applyDetails(); };
 $('setCross').onchange = e => { D.crosshair = e.target.checked; saveD(); };
 $('setSound').onchange = () => { $('soundBtn').click(); setTimeout(paintSettings, 0); };
@@ -553,16 +555,36 @@ function ensureLayers() {
   } catch (e) { /* style still loading; try again on the next styledata */ }
   applyDetails();
 }
+// what's left on the map while navigating: things a driver might stop for, plus big landmarks
+const TRANSIT = ['bus', 'railway', 'aerialway', 'ferry_terminal'];
+const NAV_KEEP = ['fuel', 'hospital', 'attraction', 'museum', 'castle', 'stadium', 'zoo', 'theme_park', 'railway', 'ferry_terminal', 'airport'];
+const isMatch = list => ['match', ['get', 'class'], list, true, false];
+const baseF = {};   // each layer's own filter from the style, so ours can be added on top
+function setF(id, extra) {
+  if (!map.getLayer(id)) return;
+  if (!baseF[id] || baseF[id].style !== map.style) baseF[id] = { style: map.style, f: map.getFilter(id) };
+  const f = extra.length ? ['all', ...(baseF[id].f ? [baseF[id].f] : []), ...extra] : baseF[id].f;
+  try { map.setFilter(id, f || null); } catch {}
+}
+const quiet = () => !!(V.S.navActive && D.quietNav !== false);
 function applyDetails() {
-  ['poi-15', 'poi-16', 'poi-17'].forEach(id => vis(id, D.places));
+  const q = quiet(), noTransit = ['!', isMatch(TRANSIT)];
+  ['poi-15', 'poi-16', 'poi-17'].forEach(id => {
+    vis(id, D.places);
+    // bus stops and stations only appear with Public transport switched on (they have their own layer then)
+    setF(id, [noTransit, ...(q ? [isMatch(NAV_KEEP)] : [])]);
+  });
+  // while navigating: no bus stops, even with Public transport on; car parks always show
+  setF('x-transit', q ? [['!', isMatch(['bus'])]] : []);
   vis('buildings-3d', D.b3d);
-  vis('x-bike', D.bike); vis('x-rail', D.transit); vis('x-transit', D.transit); vis('x-parking', D.parking);
+  vis('x-bike', D.bike); vis('x-rail', D.transit); vis('x-transit', D.transit); vis('x-parking', D.parking || q);
   vis('x-lights', D.lights); vis('x-cams', D.cams);
   if (D.cams) loadCams();
   document.body.classList.toggle('hideBlips', !D.saved);
   document.body.classList.toggle('noLimit', !D.limit);
   if (D.lights) loadLights();
 }
+window.viNavChange = () => { try { applyDetails(); } catch {} };
 map.on('styledata', () => { if (!map.getLayer('x-bike') || !map.getLayer('x-lights') || !map.getLayer('x-cams')) ensureLayers(); });
 map.on('load', ensureLayers);
 if (map.isStyleLoaded()) ensureLayers();

@@ -257,7 +257,21 @@ function ensureExtras(m, big) {
   m.addLayer({ id: 'route-line', type: 'line', source: 'route',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': legExpr(T()), 'line-width': big ? 9 : 5 } }, before);
-  if (big) { try { m.setSky(T().c.sky); } catch {} }
+  if (big) {
+    // turn arrows drawn on the road at each manoeuvre (Google style)
+    const tc = turnCol(T());
+    try { if (m.hasImage('turn-head')) m.removeImage('turn-head'); m.addImage('turn-head', turnHead(tc), { pixelRatio: 2 }); } catch {}
+    m.addSource('turns', { type: 'geojson', data: turnData() });
+    const w = k => ['interpolate', ['exponential', 1.5], ['zoom'], 13, 2.5 * k, 16, 8 * k, 19, 20 * k];
+    m.addLayer({ id: 'turn-case', type: 'line', source: 'turns', filter: ['==', ['get', 'k'], 'l'], minzoom: 13,
+      layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': tc.cas, 'line-width': w(1.55) } }, before);
+    m.addLayer({ id: 'turn-line', type: 'line', source: 'turns', filter: ['==', ['get', 'k'], 'l'], minzoom: 13,
+      layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': tc.fill, 'line-width': w(1) } }, before);
+    m.addLayer({ id: 'turn-head', type: 'symbol', source: 'turns', filter: ['==', ['get', 'k'], 'h'], minzoom: 13,
+      layout: { 'icon-image': 'turn-head', 'icon-rotate': ['get', 'b'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map',
+        'icon-size': ['interpolate', ['exponential', 1.5], ['zoom'], 13, 0.4, 16, 1, 19, 2.6], 'icon-allow-overlap': true, 'icon-ignore-placement': true } }, before);
+    try { m.setSky(T().c.sky); } catch {}
+  }
 }
 map.on('styledata', () => ensureExtras(map, true));
 map.on('load', () => ensureExtras(map, true));
@@ -828,7 +842,7 @@ async function setDest(ll, name, keepStops) {
     setFollow(false); map.flyTo({ center: ll, zoom: 15, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
     return;
   }
-  S.navActive = false; S.trail = []; document.body.classList.add('preview');
+  S.navActive = false; S.trail = []; document.body.classList.add('preview'); window.viNavChange?.();
   await route();
   if (S.route) {
     setFollow(false); clearPadding();
@@ -884,7 +898,7 @@ stopBar.addEventListener('click', e => {
 // phone: start turn-by-turn after the preview
 function startNav() {
   if (!S.route) return;
-  S.navActive = true; S.alts = null; S.trail = []; trimAt = null; drawRoute(); document.body.classList.remove('preview');
+  S.navActive = true; S.alts = null; S.trail = []; trimAt = null; drawRoute(); document.body.classList.remove('preview'); window.viNavChange?.();
   window.viFx?.('select'); S.zoomHold = 0; setCamMode('heading');
 }
 // times for every travel mode (shown on the mode buttons)
@@ -990,6 +1004,7 @@ function trimRoute() {
   }
   const d = routeData(), t = trailData();
   for (const m of [map, mini]) { m.getSource('route')?.setData(d); m.getSource('route-done')?.setData(t); }
+  placeBubbles();
 }
 function altData() {
   const f = (S.alts || []).map((r, i) => i === S.altIdx ? null : { type: 'Feature', geometry: { type: 'LineString', coordinates: r.coords }, properties: { i, t: fmtTime(r.dur) } }).filter(Boolean);
@@ -1013,6 +1028,7 @@ function drawRoute() {
   const d = routeData();
   const t = trailData();
   [map, mini].forEach(m => { m.getSource('route')?.setData(d); m.getSource('route-done')?.setData(t); });
+  turnsKey = null; guides();
   $('nav').hidden = !S.route;
   $('radarDist').hidden = !S.route;
   $('trip').hidden = !S.route;
@@ -1107,7 +1123,7 @@ $('dirSwap').onclick = () => {
 
 
 function clearRoute() {
-  S.navActive = false; S.alts = null; document.body.classList.remove('preview');
+  S.navActive = false; S.alts = null; document.body.classList.remove('preview'); window.viNavChange?.();
   if (S.dest) window.viFx?.('clear');
   if (S.camMode === 'heading') setCamMode('north');
   S.dest = null; S.route = null; S.stops = []; S.trail = []; S.addingStop = false; document.body.classList.remove('addStop');
@@ -1159,6 +1175,7 @@ function progress() {
     if (passed || nearestIdx(R.coords, st.maneuver.location) < bestI) S.stepIdx++; else break;
   }
   const next = R.steps[Math.min(S.stepIdx + 1, R.steps.length - 1)];
+  guides();
   const { arrow, txt } = stepText(next);
   const ref = (next.ref || '').split(';')[0].replace(/\s+/g, '');
   $('navArrow').innerHTML = arrowSvg(arrow);
@@ -1213,6 +1230,158 @@ function projectOn(C, p) {
   return best;
 }
 
+// ---------- turn arrows on the road + road name bubbles (like Google's) ----------
+// At each upcoming manoeuvre a fat arrow is drawn on the route itself, and a bubble names the
+// road you turn onto, with a traffic light or roundabout icon when there's one at the junction.
+const bearingOf = (a, b) => (Math.atan2((b[0] - a[0]) * Math.cos(toRad(a[1])), b[1] - a[1]) * 180 / Math.PI + 360) % 360;
+function walk(C, dist) {   // the first `dist` metres of a line
+  if (!C?.length) return [];
+  const out = [C[0]]; let left = dist;
+  for (let i = 1; i < C.length; i++) {
+    const d = haversine(C[i - 1], C[i]);
+    if (d >= left) { const f = d ? left / d : 0; out.push([C[i - 1][0] + (C[i][0] - C[i - 1][0]) * f, C[i - 1][1] + (C[i][1] - C[i - 1][1]) * f]); return out; }
+    out.push(C[i]); left -= d;
+  }
+  return out;
+}
+const isRound = st => /roundabout|rotary/.test(st?.maneuver?.type || '');
+const isTurn = st => !!st?.maneuver && !/^(depart|arrive)$/.test(st.maneuver.type) && (isRound(st) || (!!st.maneuver.modifier && st.maneuver.modifier !== 'straight'));
+function turnCol(t) {
+  if (t.ui === 'std') return { fill: '#ffffff', cas: t.mode === 'dark' ? '#0b1f3a' : '#174ea6' };
+  if (t.ui === 'gta') return { fill: '#ffffff', cas: '#111111' };
+  return { fill: '#ffffff', cas: '#111111' };
+}
+function turnHead(c) {   // arrowhead: tip at the top, the middle of its base at the centre of the image
+  const W = 64, H = 84, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.beginPath(); g.moveTo(W / 2, 4); g.lineTo(W - 4, H / 2); g.lineTo(4, H / 2); g.closePath();
+  g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = c.cas; g.stroke(); g.fillStyle = c.fill; g.fill();
+  const d = g.getImageData(0, 0, W, H); return { width: W, height: H, data: new Uint8Array(d.data.buffer) };
+}
+// which manoeuvres get an arrow: while driving the next one (and the one straight after it
+// if it comes within 200 m); in the route preview and on PC every turn, seen when zoomed in
+function turnSteps() {
+  const R = S.route; if (!R) return [];
+  if (!S.navActive) return R.steps.map((st, i) => i).filter(i => isTurn(R.steps[i]));
+  const out = [];
+  for (let i = S.stepIdx + 1; i < R.steps.length && out.length < 2; i++) {
+    const st = R.steps[i];
+    if (out.length && haversine(R.steps[out[0]].maneuver.location, st.maneuver.location) > 200) break;
+    if (isTurn(st)) out.push(i); else if (out.length || i > S.stepIdx + 1) break;
+  }
+  return out;
+}
+let turnsKey = null;
+function turnData() {
+  const R = S.route, f = [];
+  for (const i of R ? turnSteps() : []) {
+    const st = R.steps[i], prev = R.steps[i - 1];
+    const back = walk((prev?.geometry?.coordinates || []).slice().reverse(), 30).reverse();
+    const fwd = walk(st.geometry?.coordinates || [], isRound(st) ? 120 : 24);
+    if (fwd.length < 2) continue;
+    const C = back.length > 1 ? [...back.slice(0, -1), ...fwd] : fwd;
+    const tip = fwd[fwd.length - 1];
+    f.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: C }, properties: { k: 'l' } });
+    f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: tip }, properties: { k: 'h', b: bearingOf(fwd[fwd.length - 2], tip) } });
+  }
+  return { type: 'FeatureCollection', features: f };
+}
+
+// road bubbles: plain HTML markers so each map style can dress them in CSS
+const sigNear = ll => {
+  const t = limTiles.get(limKey(ll[0], ll[1]));
+  return !!t?.sigs?.some(p => haversine(p, ll) < 30);
+};
+const ROAD_ABBR = [[/\bRoad\b/g, 'Rd'], [/\bStreet\b/g, 'St'], [/\bAvenue\b/g, 'Ave'], [/\bLane\b/g, 'Ln'], [/\bDrive\b/g, 'Dr'], [/\bCrescent\b/g, 'Cres'], [/\bPlace\b/g, 'Pl']];
+const shortRoad = n => ROAD_ABBR.reduce((s, [a, b]) => s.replace(a, b), n);
+const ICON = {
+  std: {
+    sig: '<svg viewBox="0 0 16 24"><rect x="2" y="1" width="12" height="22" rx="4" fill="#202124" stroke="#fff" stroke-width="1.5"/><circle cx="8" cy="6.5" r="2.5" fill="#ea4335"/><circle cx="8" cy="12" r="2.5" fill="#fbbc04"/><circle cx="8" cy="17.5" r="2.5" fill="#34a853"/></svg>',
+    round: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#1a73e8"/><path d="M12 5.5a6.5 6.5 0 106.2 4.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M15.2 9.6l3.6.9.9-3.7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  },
+  uk: {   // sign 543 (traffic signals ahead) and sign 611 (mini roundabout / give way to the right)
+    sig: '<svg viewBox="0 0 28 25"><path d="M14 1.8L26.6 23.4H1.4z" fill="#fff" stroke="#d4002a" stroke-width="2.6" stroke-linejoin="round"/><rect x="11" y="8.2" width="6" height="12.6" rx="1.2" fill="#000"/><circle cx="14" cy="10.8" r="1.5" fill="#e4002b"/><circle cx="14" cy="14.5" r="1.5" fill="#f6a800"/><circle cx="14" cy="18.2" r="1.5" fill="#00a651"/></svg>',
+    round: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#1f5da8" stroke="#fff" stroke-width="1.2"/><g fill="#fff"><path d="M12 4.2a7.8 7.8 0 015.6 2.4l1.3-1.3.4 4.6-4.6-.4 1.4-1.4A5.6 5.6 0 0012 6.4z"/><path d="M12 4.2a7.8 7.8 0 015.6 2.4l1.3-1.3.4 4.6-4.6-.4 1.4-1.4A5.6 5.6 0 0012 6.4z" transform="rotate(120 12 12)"/><path d="M12 4.2a7.8 7.8 0 015.6 2.4l1.3-1.3.4 4.6-4.6-.4 1.4-1.4A5.6 5.6 0 0012 6.4z" transform="rotate(240 12 12)"/></g></svg>'
+  },
+  gta: {   // pastel badges, like the game's map icons
+    sig: '<svg viewBox="0 0 24 24"><rect x="1" y="1" width="22" height="22" rx="6" fill="#ffd84d" stroke="#111" stroke-width="1.5"/><rect x="8.2" y="4" width="7.6" height="16" rx="3" fill="#111"/><circle cx="12" cy="7.6" r="1.6" fill="#ff9ec7"/><circle cx="12" cy="12" r="1.6" fill="#ffd84d"/><circle cx="12" cy="16.4" r="1.6" fill="#6fe3a0"/></svg>',
+    round: '<svg viewBox="0 0 24 24"><rect x="1" y="1" width="22" height="22" rx="6" fill="#7cc8ff" stroke="#111" stroke-width="1.5"/><path d="M12 6.2a5.8 5.8 0 105.5 4" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round"/><path d="M14.6 10.2l3.1.6.7-3.1" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  }
+};
+// the road you'll be on after a step: its name, and its number when it has both
+function stepRoad(st) {
+  const ref = (st.ref || '').split(';')[0].trim(), name = (st.name || '').trim();
+  return { name: name || ref || (st.destinations || '').split(',')[0].trim(), ref: name && ref ? ref : '' };
+}
+function bubbleHtml(st) {
+  const t = T(), ui = t.ui, { name, ref } = stepRoad(st);
+  if (!name) return '';
+  const ic = ICON[ui] || ICON.std;
+  const shown = ui === 'uk' ? name : shortRoad(name);
+  let icons = '';
+  if (sigNear(st.maneuver.location)) icons += `<i class="ic" title="Traffic lights">${ic.sig}</i>`;
+  if (isRound(st)) icons += `<i class="ic rb" title="Roundabout, exit ${st.maneuver.exit || 1}">${ic.round}<b>${st.maneuver.exit || 1}</b></i>`;
+  const r0 = ref || (st.ref || '').split(';')[0].trim();
+  const cls = ui !== 'uk' ? '' : /^M\d/i.test(r0) ? ' sign-m' : /^A\d/i.test(r0) ? ' sign-p' : ' sign-l';
+  return `<i class="tail${cls}"></i><div class="bub${cls}">${icons}<span class="nm">${esc(shown)}</span>${ref ? `<span class="rf">${esc(cls === ' sign-l' ? `(${ref})` : ref)}</span>` : ''}</div>`;
+}
+// next two places where the road changes (a turn or a new road name), within 3 km
+function bubbleSteps() {
+  const R = S.route; if (!R || !S.navActive || !S.pos) return [];
+  const out = [];
+  let cur = stepRoad(R.steps[S.stepIdx] || {}).name;
+  for (let i = S.stepIdx + 1; i < R.steps.length && out.length < 2; i++) {
+    const st = R.steps[i];
+    if (st.maneuver.type === 'arrive' || haversine(S.pos, st.maneuver.location) > 3000) break;
+    const nm = stepRoad(st).name;
+    if (nm && (isTurn(st) || nm !== cur)) out.push(i);
+    cur = nm || cur;
+  }
+  return out;
+}
+const bubbles = new Map();   // step object -> { marker, el, html }
+let bubTheme = null;
+function guides() {
+  // arrows on the road
+  const ts = turnSteps(), key = S.route ? (S.navActive ? 'n' : 'p') + ts.join(',') + S.theme : '';
+  if (key !== turnsKey) { turnsKey = key; map.getSource('turns')?.setData(turnData()); }
+  // bubbles
+  const want = PC ? [] : bubbleSteps().map(i => S.route.steps[i]);
+  for (const [st, b] of bubbles) if (!want.includes(st)) { b.marker.remove(); bubbles.delete(st); }
+  if (bubTheme !== S.theme) { bubTheme = S.theme; for (const b of bubbles.values()) b.html = null; }
+  for (const st of want) {
+    let b = bubbles.get(st);
+    if (!b) {
+      const el = document.createElement('div'); el.className = 'bubMark';
+      b = { el, html: null, marker: new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat(st.maneuver.location).addTo(map) };
+      bubbles.set(st, b);
+    }
+    const h = bubbleHtml(st);
+    if (h !== b.html) { b.html = h; b.el.innerHTML = h; }
+    // fetch road data (with traffic lights) around the junction if we haven't got it yet
+    const k = limKey(st.maneuver.location[0], st.maneuver.location[1]), c = limTiles.get(k);
+    if (!limitBusy && (!c || (!c.busy && !c.ways && !(c.fail && Date.now() - c.fail < 20000)))) {
+      limitBusy = true; limFetch(k).finally(() => { limitBusy = false; guides(); });
+    }
+  }
+  placeBubbles();
+}
+// keep each bubble on the side away from the road it points to, as the map turns,
+// and slide it along so it never hangs off the screen (the tail stays on the junction)
+function placeBubbles() {
+  const W = map.getContainer().clientWidth;
+  for (const [st, b] of bubbles) {
+    const bub = b.el.querySelector('.bub'); if (!bub) continue;
+    const a = st.maneuver.location, g = walk(st.geometry?.coordinates || [], 40), z = g[g.length - 1] || a;
+    const pa = map.project(a), pz = map.project(z), w = bub.offsetWidth;
+    let x = pz.x - pa.x > 2 ? 10 - w : -10;            // road goes right: bubble to the left, and the other way round
+    x = clamp(x, 6 - pa.x, W - 6 - pa.x - w);           // stay on screen
+    x = clamp(x, 8 - w, -8);                            // but always over the tail
+    const px = Math.round(x) + 'px';
+    if (bub.style.left !== px) bub.style.left = px;
+  }
+}
+
 // ---------- speed limit (OpenStreetMap maxspeed via Overpass) ----------
 // Roads are downloaded once per ~1 km tile (plus the tile ahead) and matched on the phone at
 // every GPS fix, so the sign changes the moment you pass onto a new road instead of waiting
@@ -1236,7 +1405,7 @@ async function limFetch(key) {
   if (c && (c.busy || (c.ways && Date.now() - c.t < 30 * 60000) || (c.fail && Date.now() - c.fail < 20000))) return;
   const [x, y] = key.split(',').map(Number), pad = 0.0004;
   const s = y * LIM_T - pad, w = x * LIM_T * 1.6 - pad, n = (y + 1) * LIM_T + pad, e = (x + 1) * LIM_T * 1.6 + pad;
-  const q = `[out:json][timeout:15];way(${s},${w},${n},${e})[highway~"^(${LIM_HW})$"];out tags geom;`;
+  const q = `[out:json][timeout:15];(way(${s},${w},${n},${e})[highway~"^(${LIM_HW})$"];node(${s},${w},${n},${e})[highway=traffic_signals];);out tags geom;`;
   limTiles.set(key, { busy: true });
   let j = null;
   for (let tries = 0; tries < OVERPASS.length && !j; tries++) {
@@ -1248,13 +1417,14 @@ async function limFetch(key) {
     } catch { opIdx = (opIdx + 1) % OVERPASS.length; }
   }
   if (!j) { limTiles.set(key, { fail: Date.now() }); return; }
-  const ways = [];
+  const ways = [], sigs = [];
   for (const el of j.elements || []) {
+    if (el.type === 'node') { if (el.lon != null) sigs.push([el.lon, el.lat]); continue; }
     if (!el.geometry || el.geometry.length < 2) continue;
     const t = el.tags || {};
     ways.push({ id: el.id, g: el.geometry.map(p => [p.lon, p.lat]), hw: t.highway, ms: t.maxspeed, type: t['maxspeed:type'] || t['source:maxspeed'], fw: t['maxspeed:forward'], bw: t['maxspeed:backward'], ow: t.oneway === 'yes' });
   }
-  limTiles.set(key, { ways, t: Date.now() });
+  limTiles.set(key, { ways, sigs, t: Date.now() });
   if (limTiles.size > 60) limTiles.delete(limTiles.keys().next().value);
 }
 function limMatch(p) {
