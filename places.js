@@ -368,11 +368,19 @@ function close() {
   hidePin();
 }
 let pinM = null;
+let ringM = null;
 function showPin(ll) {
+  hidePin();
+  if (document.body.dataset.ui === 'gta') {   // game styles: white cursor ring, like picking something on the game map
+    if (V.isRouted(ll)) return;               // it already has its coloured destination ring
+    if (!ringM) { const el = document.createElement('div'); el.className = 'selRing'; ringM = new maplibregl.Marker({ element: el }); }
+    ringM.getElement().innerHTML = V.ringSvg('#ffffff', 'gta');
+    ringM.setLngLat(ll).addTo(map); return;
+  }
   if (!pinM) { const el = document.createElement('div'); el.className = 'selPin'; pinM = new maplibregl.Marker({ element: el, anchor: 'bottom' }); }
   pinM.setLngLat(ll).addTo(map);
 }
-function hidePin() { pinM?.remove(); }
+function hidePin() { pinM?.remove(); ringM?.remove(); }
 $('psClose').onclick = () => { window.viFx?.('close'); close(); V.cancelAddStop(); };
 $('psStop').onclick = () => { const p = cur; if (!p) return; window.viFx?.('select'); close(); V.addStop(p.ll, p.name); };
 $('psGo').onclick = () => {

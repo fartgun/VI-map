@@ -405,7 +405,8 @@ const ringSvg = (c, ui) => ui === 'gta'
   : `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="25" fill="${c}" fill-opacity=".18" stroke="#fff" stroke-width="7"/><circle cx="32" cy="32" r="25" fill="none" stroke="${c}" stroke-width="4"/></svg>`;
 function markDestBlips() {
   const t = T(), on = new Map();
-  if (S.dest) { const b = blipAt(S.dest.ll); if (b) on.set(b, t.ui === 'gta' ? t.c.route : legColour(S.stops.length, t)); }
+  // game styles: the cursor turns blue once it's where you're heading, like selecting a mission on the game map
+  if (S.dest) { const b = blipAt(S.dest.ll); if (b) on.set(b, t.ui === 'gta' ? (t.c.route2 || t.c.route) : legColour(S.stops.length, t)); }
   S.stops.forEach((st, i) => { const b = blipAt(st.ll); if (b && !on.has(b)) on.set(b, legColour(i, t)); });
   if (S.dest) { if (blipAt(S.dest.ll)) wpMarker.remove(); else wpMarker.setLngLat(S.dest.ll).addTo(map); }
   for (const m of blipMarkers) {
@@ -1762,7 +1763,7 @@ if (PC) {
   $('chips').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) chipSearch(+b.dataset.i); });
 }
 
-window.__vimap = { S, map, mini, onPos, PC, T, setDest, clearRoute, route, addStop, removeStop, beginAddStop, cancelAddStop, BLIP_COLOURS, openDialog, setFollow, saveBlips, BLIP_TYPES, blipSvg,
+window.__vimap = { S, map, mini, ringSvg, isRouted: ll => !!((S.dest && haversine(S.dest.ll, ll) < 4) || S.stops.some(st => haversine(st.ll, ll) < 4)), onPos, PC, T, setDest, clearRoute, route, addStop, removeStop, beginAddStop, cancelAddStop, BLIP_COLOURS, openDialog, setFollow, saveBlips, BLIP_TYPES, blipSvg,
   doSearch, searchPlaces, hideResults, paintResults, setResults: r => { results = r; selIdx = -1; }, quickList, categorySearch, CHIPS, searchCentre,
   haversine, fmtDist, fmtTime, toast, esc, remember, getRecents: () => recents, OVERPASS, startNav, stepText, setProfile, modeTimes, setCamMode, fitRoute, openPicker };   // handy for debugging in the console
 })();

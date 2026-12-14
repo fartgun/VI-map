@@ -164,7 +164,7 @@ body.picking #top,body.picking #nav,body.picking #radarBox,body.picking #hudRigh
 .player svg{width:100%;height:100%;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
 .blip{width:36px;height:36px;cursor:pointer}
 .blip svg{display:block;width:100%;height:100%;transition:transform .15s}
-.blip:hover svg{transform:scale(1.2)}
+.blip:hover>svg{transform:scale(1.2)}
 .wpMark{width:34px;height:34px}
 .wpMark svg{width:100%;height:100%;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
 
@@ -801,8 +801,10 @@ body.pc .bubMark{display:none}
 body[data-ui=gta] .bub{max-width:min(72vw,300px)}
 
 /* cursor ring round a blip that's the destination or a stop */
-.blip{position:relative}
 .blipRing{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;pointer-events:none}
 .blipRing svg{width:100%;height:100%;animation:blipRingIn .25s ease-out}
 @keyframes blipRingIn{from{transform:scale(1.35);opacity:0}to{transform:none;opacity:1}}
 .blip.isDest{z-index:2}
+/* GTA VI: a selected place gets a white cursor ring instead of the red pin */
+.selRing{width:62px;height:62px;pointer-events:none}
+.selRing svg{width:100%;height:100%;animation:blipRingIn .25s ease-out}
