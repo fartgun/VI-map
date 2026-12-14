@@ -39,6 +39,7 @@ PC:
 
 ## Done
 - Quiet map while navigating: only fuel, car parks, hospitals, stations and big landmarks show (Settings switch, on by default). Fixed bus stops showing with Public transport off. Needs a real drive check.
+- Google-style turn arrows drawn on the road at the next manoeuvre (every turn when previewing a route and zoomed in), and bubbles naming the next two roads while navigating, with a traffic light icon where OSM has signals at the junction and a roundabout icon with the exit number. Styled per map style (UK Roads as little road signs, GTA VI as game panels). Needs a real drive check.
 - While navigating, the route line starts at the arrow and the part you've driven becomes a faded trail (every style), which stays after a reroute. Also fixed reroutes wrongly showing "Routing server slow". Needs a real drive check.
 - Driving routes prefer main (A/B) roads over country lanes unless the main road is much slower; the lanes route stays as an alternative (labelled in the route chips). Reroutes while driving pick the same way. Needs a real drive check (Rhuddlan to Prestatyn).
 - Extra stops on routes (colour per leg, blending between the style's two route colours), GTA VI pink waypoint, blip colour picker, cyan GTA VI Home
