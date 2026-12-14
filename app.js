@@ -278,7 +278,7 @@ function startLocation() {
   return true;
 }
 if (!PC) startLocation();
-else if (navigator.permissions?.query) navigator.permissions.query({ name: 'geolocation' }).then(r => { if (r.state === 'granted') startLocation(); }).catch(() => {});
+else if (navigator.permissions?.query) navigator.permissions.query({ name: 'geolocation' }).then(r => { if (r.state === 'granted') { locateWanted = true; startLocation(); } }).catch(() => {});
 
 // compass heading when stopped or walking
 function onOrient(e) {
