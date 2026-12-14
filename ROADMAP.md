@@ -37,6 +37,7 @@ PC:
 - Optional: rename the GitHub repo to `wrapt` (Griffin does this in GitHub Settings; Pages URL becomes fartgun.github.io/wrapt/)
 
 ## Done
+- Extra stops on routes (colour per leg, blending between the style's two route colours), GTA VI pink waypoint, blip colour picker, cyan GTA VI Home
 - README rewritten for Wrapt; smoke test (`tests/smoke.mjs`, phone + PC in every style) runs on GitHub after each push
 - Rename to Wrapt + new icon, app-feel tweaks, CLAUDE.md
 - Alternative routes (up to 3) in route preview, phone and PC
