@@ -82,7 +82,7 @@ body[data-ui=gta] #radarDist{font-size:21px;letter-spacing:.03em;border-left:3px
 #area{text-align:right;font-family:var(--font)}
 #areaName{display:block;font-size:clamp(22px,3.4vw,30px);text-transform:var(--upper)}
 #areaSub{display:block;font-size:15px;text-transform:var(--upper)}
-body[data-ui=gta] #area{color:#fff;text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000,0 3px 8px rgba(0,0,0,.6);letter-spacing:.03em}
+body[data-ui=gta] #area{color:#fff;text-shadow:0 -2px 0 #000,0 2px 0 #000,-2px 0 0 #000,2px 0 0 #000,-1.5px -1.5px 0 #000,1.5px -1.5px 0 #000,-1.5px 1.5px 0 #000,1.5px 1.5px 0 #000,-1px -2px 0 #000,1px -2px 0 #000,-1px 2px 0 #000,1px 2px 0 #000,-2px -1px 0 #000,2px -1px 0 #000,-2px 1px 0 #000,2px 1px 0 #000,0 3px 8px rgba(0,0,0,.6);letter-spacing:.03em}
 body[data-ui=gta] #areaName{font-size:clamp(28px,4.4vw,40px);line-height:1}
 body[data-ui=gta] #areaSub{font-size:20px;color:#fff}
 /* UK street name plate */
@@ -353,7 +353,7 @@ body[data-ui=gta] #dirFromRes,#dirToRes{background:#121218}
 #gtaCursor .ring{transform-origin:32px 32px;transition:transform .16s cubic-bezier(.3,1.6,.5,1)}
 #gtaCursor.snap .ring{transform:scale(.78) rotate(45deg)}
 #gtaCursor .tip{position:absolute;left:26px;top:-34px;white-space:nowrap;font:24px 'Bebas Neue',sans-serif;letter-spacing:.04em;color:#fff;
-  text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000;text-transform:uppercase}
+  text-shadow:0 -2px 0 #000,0 2px 0 #000,-2px 0 0 #000,2px 0 0 #000,-1.5px -1.5px 0 #000,1.5px -1.5px 0 #000,-1.5px 1.5px 0 #000,1.5px 1.5px 0 #000,-1px -2px 0 #000,1px -2px 0 #000,-1px 2px 0 #000,1px 2px 0 #000,-2px -1px 0 #000,2px -1px 0 #000,-2px 1px 0 #000,2px 1px 0 #000;text-transform:uppercase}
 #gtaCursor .tip[hidden],#gtaCursor .tip:empty{display:none}
 body.gtacur .maplibregl-canvas-container .blip,body.gtacur .wpMark,body.gtacur .maplibregl-canvas-container,body.gtacur .maplibregl-canvas-container canvas,body.gtacur .maplibregl-canvas-container.maplibregl-interactive{cursor:none!important}
 #selCard{position:absolute;left:10px;right:10px;bottom:calc(14px + var(--safe-b));z-index:6;background:rgba(10,10,14,.92);color:#fff;border-radius:12px;

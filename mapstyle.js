@@ -288,9 +288,10 @@ const BY_CLASS = { restaurant: 'food', fast_food: 'burger', cafe: 'coffee', bake
   dentist: 'tooth', pharmacy: 'pill', veterinary: 'cross', bank: 'bank', railway: 'rail', bus: 'bus', attraction: 'star', museum: 'star',
   art_gallery: 'star', cinema: 'film', theatre: 'star', hairdresser: 'scissors', post: 'post', police: 'police', fire_station: 'police',
   town_hall: 'hall', car: 'car', car_repair: 'spanner', sports: 'dumbbell', fitness: 'dumbbell', stadium: 'star', swimming_pool: 'dumbbell',
-  golf: 'star', playground: 'star', laundry: 'laundry', mobile_phone: 'phone', aerialway: 'star', ferry_terminal: 'plane', airport: 'plane' };
+  golf: 'star', playground: 'star', laundry: 'laundry', mobile_phone: 'phone', aerialway: 'star', ferry_terminal: 'plane', airport: 'plane', parking: 'parking', bicycle_parking: 'parking', motorcycle_parking: 'parking', charging_station: 'fuel' };
 // [GTA pastel badge, UK solid circle]
 const TINT = {
+  parking: ['#7cb8ff', '#3367d6'],
   food: ['#9ec5ff', '#e8710a'], burger: ['#9ec5ff', '#e8710a'], coffee: ['#c9b2ff', '#e8710a'], bread: ['#ffe27a', '#e8710a'], icecream: ['#ffc2dc', '#e8710a'],
   cocktail: ['#ffffff', '#e8710a'], pint: ['#ffe27a', '#e8710a'], bed: ['#86e0a3', '#d6336c'],
   bag: ['#ffffff', '#1a73e8'], tshirt: ['#ffffff', '#1a73e8'], shoe: ['#ffffff', '#1a73e8'], basket: ['#ffffff', '#1a73e8'], gift: ['#ffe27a', '#1a73e8'],
