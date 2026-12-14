@@ -434,10 +434,10 @@ function camData() {
 }
 function ukCamSign() {
   // UK camera sign: white plate, black camera symbol
-  const W = 56, H = 42, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  const W = 60, H = 46, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
   g.fillStyle = '#111'; g.beginPath(); g.roundRect(0, 0, W, H, 6); g.fill();
   g.fillStyle = '#fff'; g.beginPath(); g.roundRect(3, 3, W - 6, H - 6, 4); g.fill();
-  g.save(); g.translate(W / 2 - 15, H / 2 - 15); g.scale(30 / 24, 30 / 24); g.fillStyle = '#111';
+  const k = 1.95; g.save(); g.translate(W / 2 - 12.2 * k, H / 2 - 13.2 * k); g.scale(k, k); g.fillStyle = '#111';
   g.fill(new Path2D((window.VI_GLYPH || {}).speedcam || ''), 'evenodd'); g.restore();
   return g.getImageData(0, 0, W, H);
 }
