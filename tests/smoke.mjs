@@ -262,6 +262,18 @@ async function checkHeading(browser, origin) {
     const ev2 = new Event('deviceorientation'); Object.assign(ev2, { absolute: true, alpha: 360 - 200 }); window.dispatchEvent(ev2);
     return Math.round(v.S.heading);
   }, profile);
+  // a sharp turn must rotate the map gradually, not in one jump
+  const steps = await page.evaluate(async () => {
+    const v = window.__vimap, fix = hd => v.onPos({ coords: { latitude: 53.3366, longitude: -3.4074, accuracy: 5, speed: 13, heading: hd } });
+    v.S.profile = 'car'; v.S.camMode = 'heading'; v.S.follow = true; v.S.camBusy = false;
+    fix(0); v.S.dispHead = v.S.camHead = 0; v.map.jumpTo({ bearing: 0 });
+    fix(90);
+    const out = []; let last = v.map.getBearing();
+    for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 100)); const b = v.map.getBearing(); out.push(Math.abs(((b - last + 540) % 360) - 180)); last = b; }
+    return { max: Math.max(...out), end: Math.round(v.map.getBearing()) };
+  });
+  if (steps.max > 15) problems.push(`map turned ${Math.round(steps.max)} degrees in 0.1 s on a 90 degree turn (should ease round)`);
+  if (Math.abs(steps.end - 90) > 10) problems.push(`map didn't finish turning to 90 degrees (got ${steps.end})`);
   const car = await run('car');
   if (car !== 90) problems.push(`stopped while driving east, the arrow turned to the compass (${car} degrees, expected 90)`);
   const foot = await run('foot');
@@ -385,7 +397,7 @@ if (!LIVE) {
   console.log(mr.length ? `FAIL  main roads\n      ${mr.join('\n      ')}` : 'ok    main roads (default route sticks to A/B roads)');
   failed += mr.length ? 1 : 0;
   let hd; try { hd = await checkHeading(browser, origin); } catch (e) { hd = [`test crashed: ${e.message.split('\n')[0]}`]; }
-  console.log(hd.length ? `FAIL  heading at stops\n      ${hd.join('\n      ')}` : 'ok    heading at stops (GPS course kept, walking uses compass)');
+  console.log(hd.length ? `FAIL  heading at stops\n      ${hd.join('\n      ')}` : 'ok    heading (kept at stops, walking uses compass, smooth turns)');
   failed += hd.length ? 1 : 0;
   let sp; try { sp = await checkSpeedLimit(browser, origin); } catch (e) { sp = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(sp.length ? `FAIL  speed limit\n      ${sp.join('\n      ')}` : 'ok    speed limit (tile cache, 20 to 60 mph near Rhuddlan, servers down)');

@@ -159,7 +159,7 @@ const legExpr = t => ['coalesce', ['get', 'c'], t.c.route];
 // ---------- state ----------
 const S = {
   pos: null, acc: null, heading: 0, speed: 0,
-  disp: null, dispHead: 0, trail: [],         // smoothed values drawn on screen
+  disp: null, dispHead: 0, camHead: 0, trail: [],         // smoothed values drawn on screen
   follow: true, mode: 'drive', profile: 'car',
   theme: store.get(LS_STYLE, null), snap: null,
   dest: null, stops: [], addingStop: false, route: null, stepIdx: 0, lastReroute: 0, routing: false, offCount: 0,
@@ -425,7 +425,7 @@ function onPos(p) {
   if (S.snap && S.snap.d < clamp(S.acc || 15, 15, 35)) {
     ll = S.snap.pt;
     // on the route the arrow faces along it, moving or stopped at lights
-    if (S.speed > 2 || S.profile !== 'foot') { S.heading = S.snap.brg; S.courseAt = Date.now(); }
+    if (S.speed > 2 || S.profile !== 'foot') { S.heading = routeBrg(S.route.coords, S.snap, clamp(S.speed * 1.2, 8, 25)); S.courseAt = Date.now(); }
   }
   // teleport if the jump is huge (first fix, or GPS reacquired far away)
   const cur = glidePos(now);
@@ -433,7 +433,7 @@ function onPos(p) {
   else { glide.from = cur; glide.to = ll; glide.t0 = now; glide.dur = clamp(now - glide.lastFix, 250, 2000); }
   glide.lastFix = now;
   if (first) {
-    S.dispHead = S.heading; player.setLngLat(ll).addTo(map);
+    S.dispHead = S.camHead = S.heading; player.setLngLat(ll).addTo(map);
     if (PC) { setFollow(false); if (locateWanted) { locateWanted = false; map.flyTo({ center: ll, zoom: Math.max(map.getZoom(), 15) }); } }
     else { toast('Location locked'); followCamera(true); }
   }
@@ -487,18 +487,25 @@ document.addEventListener('click', () => {
 
 // one animation loop drives the arrow, the camera and the radar
 let lastFrame = performance.now(), lastExtras = 0, lastAhead = 0;
+// ease an angle toward a target, with a cap on how many degrees a second it may turn
+function turnToward(cur, target, dt, tau, maxRate) {
+  const d = angDiff(cur, target), step = d * (1 - Math.exp(-dt / tau)), cap = maxRate * dt / 1000;
+  return (cur + clamp(step, -cap, cap) + 360) % 360;
+}
 function frame(now) {
   const dt = Math.min(100, now - lastFrame); lastFrame = now;
   const gp = glidePos(now);
   if (gp) {
     S.disp = gp;
-    S.dispHead = (S.dispHead + angDiff(S.dispHead, S.heading) * (1 - Math.exp(-dt / 180)) + 360) % 360;
+    // turn smoothly: the arrow eases round fairly quickly, the map follows more gently behind it
+    S.dispHead = turnToward(S.dispHead, S.heading, dt, 300, 120);
+    S.camHead = turnToward(S.camHead, S.dispHead, dt, 650, 60);
     player.setLngLat(gp).setRotation(S.dispHead);
     // camera follows you, but never while a finger/mouse is on the map
     if (S.follow && !S.camBusy && !S.touching) {
       const cam = { center: gp };
       if (isHeading()) {
-        cam.bearing = S.dispHead;
+        cam.bearing = S.camHead;
         if (Date.now() > S.zoomHold) { const z = map.getZoom(); cam.zoom = z + (autoZoom() - z) * (1 - Math.exp(-dt / 1200)); }
       }
       map.jumpTo(cam);
@@ -536,7 +543,7 @@ function followCamera(instant) {
   S.camBusy = true;
   map.easeTo({
     center: target,
-    bearing: drive ? S.dispHead : 0,
+    bearing: drive ? S.camHead : 0,
     pitch: drive ? 55 : 0,
     zoom: drive ? autoZoom() : (instant || map.getZoom() < 13.5 ? 16.5 : map.getZoom()),
     padding: drive ? drivePadding() : { top: 0, bottom: 0, left: 0, right: 0 },
@@ -551,13 +558,13 @@ window.addEventListener('resize', () => { if (isHeading() && S.follow) map.setPa
 function syncMini() {
   const following = S.follow && S.disp;
   const c = following ? S.disp : map.getCenter().toArray();
-  const brg = isHeading() ? (following ? S.dispHead : map.getBearing()) : map.getBearing();
+  const brg = isHeading() ? (following ? S.camHead : map.getBearing()) : map.getBearing();
   mini.jumpTo({ center: c, bearing: brg, zoom: clamp(map.getZoom() - 1.4, 3, 16) });
   const r = $('radar'), W = r.clientWidth, H = r.clientHeight;
   const a = toRad(-brg), sx = Math.sin(a), cy = -Math.cos(a);
   const t = Math.min((W / 2 - 10) / (Math.abs(sx) || 1e-6), (H / 2 - 10) / (Math.abs(cy) || 1e-6));
   const n = $('radarN'); n.style.left = (W / 2 + sx * t) + 'px'; n.style.top = (H / 2 + cy * t) + 'px';
-  $('radarPlayer').style.transform = `rotate(${following ? 0 : angDiff(brg, S.dispHead)}deg)`;
+  $('radarPlayer').style.transform = `rotate(${following && !isHeading() ? 0 : angDiff(brg, S.dispHead)}deg)`;
   $('radarPlayer').style.visibility = S.disp ? 'visible' : 'hidden';
 }
 
@@ -1176,6 +1183,22 @@ function nearestIdx(coords, ll) {
   idxCache.set(ll, bi); return bi;
 }
 
+// Direction of the route around a point: from `back` metres behind it to the same distance ahead,
+// so the arrow starts easing round a corner just before it instead of snapping at the bend.
+function routeBrg(C, snap, back) {
+  const k = Math.cos(toRad(snap.pt[1])) * 111320, kl = 110540;
+  const walk = (dir) => {
+    let p = snap.pt, left = back, i = dir > 0 ? snap.i + 1 : snap.i;
+    while (i >= 0 && i < C.length) {
+      const q = C[i], d = Math.hypot((q[0] - p[0]) * k, (q[1] - p[1]) * kl);
+      if (d >= left) { const t = left / d; return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; }
+      left -= d; p = q; i += dir;
+    }
+    return p;
+  };
+  const a = walk(-1), b = walk(1), dx = (b[0] - a[0]) * k, dy = (b[1] - a[1]) * kl;
+  return dx || dy ? (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360 : snap.brg;
+}
 function projectOnRoute(p) { return projectOn(S.route.coords, p); }
 function projectOn(C, p) {
   const k = Math.cos(toRad(p[1])) * 111320, kl = 110540;
