@@ -33,6 +33,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- marks Wrapt as a maps app: some apps list navigation apps by this category rather than by link type -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.APP_MAPS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
 
             <!-- Navigation links from other apps (e.g. a delivery app's "Navigate" button).
                  This is what puts Wrapt in lists of navigation apps alongside Google Maps, Waze and Sygic. -->
