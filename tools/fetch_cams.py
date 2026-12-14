@@ -9,7 +9,7 @@ SERVERS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/
 for s in SERVERS:
     try:
         req = urllib.request.Request(s, data=urllib.parse.urlencode({'data': Q}).encode(),
-                                     headers={'User-Agent': 'Wrapt speed camera list (github.com/fartgun/VI-map)'})
+                                     headers={'User-Agent': 'Wrapt speed camera list (github.com/fartgun/wrapt)'})
         els = json.load(urllib.request.urlopen(req, timeout=240)).get('elements', [])
         nodes = [e for e in els if e['type'] == 'node']
         if len(nodes) < 1000: raise ValueError(f'only {len(nodes)} cameras')

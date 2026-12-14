@@ -1,7 +1,7 @@
-# Wrapt (repo: fartgun/VI-map)
+# Wrapt (repo: fartgun/wrapt)
 
 Navigation web app with "map skins": game-inspired (GTA VI style), UK road-sign and Standard (Google-like) maps.
-Live at https://fartgun.github.io/VI-map/ (GitHub Pages, deploys automatically on push to `main`).
+Live at https://fartgun.github.io/wrapt/ (GitHub Pages, deploys automatically on push to `main`).
 Owner: Griffin (Prestatyn, North Wales). Drives for Domino's, so phone navigation matters most.
 
 ## Product rules (don't break these)
