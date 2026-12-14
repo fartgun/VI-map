@@ -22,10 +22,10 @@ Blips are saved in the browser on that device.
 
 ## Put it on your phone (free, via GitHub Pages)
 Live location on a phone needs an https link:
-1. Make a free account at github.com and create a **public** repo called `vi-map`.
+1. Make a free account at github.com and create a **public** repo called `VI-map`.
 2. Click **Add file > Upload files** and drag in everything from this folder.
 3. Go to **Settings > Pages**, set Source to **Deploy from a branch**, pick **main** and **/(root)**, then Save.
-4. After about a minute it's live at `https://YOUR-NAME.github.io/vi-map/`.
+4. After about a minute it's live at `https://YOUR-NAME.github.io/VI-map/`.
 5. Open that link in Chrome on your Android, then go to **⋮ > Add to Home screen**.
 
 ## Data sources (all free, no keys)
