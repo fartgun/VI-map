@@ -596,27 +596,26 @@ function photonRow(f, houseNo) {
 // named houses ("Rose Cottage", "Bryn Haul LL19 8XX"): Google often misses these, but OpenStreetMap has many as addr:housename
 const PC_ANY = /\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/i;
 const reEsc = t => t.replace(/[.*+?^${}()|[\]\\"]/g, '\\$&');
-async function houseSearch(name, c, radius, signal) {
-  const words = name.toLowerCase().replace(/[^a-z0-9\u00c0-\u024f' -]/g, ' ').split(/\s+/).filter(w => w.length > 1);
-  if (!words.length) return [];
-  const rx = reEsc(words.join(' ')).replace(/ /g, '[ -]?');
-  const q = `[out:json][timeout:7];(nwr(around:${radius},${c[1]},${c[0]})["addr:housename"~"${rx}",i];nwr(around:${radius},${c[1]},${c[0]})["name"~"^${rx}",i]["building"];);out tags center 8;`;
-  for (let i = 0; i < OVERPASS.length; i++) {
-    try {
-      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 7000);
-      signal?.addEventListener('abort', () => ctl.abort());
-      const r = await fetch(OVERPASS[(opIdx + i) % OVERPASS.length] + '?data=' + encodeURIComponent(q), { signal: ctl.signal });
-      clearTimeout(tm); if (!r.ok) continue;
-      const j = await r.json();
-      return (j.elements || []).map(e => {
-        const t = e.tags || {}, ll = e.center ? [e.center.lon, e.center.lat] : [e.lon, e.lat];
-        const nm = t['addr:housename'] || t.name;
-        const sub = [[t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '), t['addr:city'] || t['addr:village'] || t['addr:town'], t['addr:postcode']].filter(Boolean).join(', ');
-        return { name: nm, sub: sub || 'Named house', ll, kind: 'house' };
-      }).filter(r => r.ll[0] != null).sort((a, b) => haversine(c, a.ll) - haversine(c, b.ll));
-    } catch (e) { if (signal?.aborted) throw e; }
-  }
-  return [];
+// Nominatim (OpenStreetMap's own address search) knows house names; used only for house-style searches, max 1 request a second
+let nomLast = 0;
+async function houseSearch(name, c, radius, signal, postcode) {
+  const wait = nomLast + 1100 - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+  nomLast = Date.now();
+  const dLat = radius / 111000, dLng = dLat / Math.max(0.2, Math.cos(c[1] * Math.PI / 180));
+  const vb = [c[0] - dLng, c[1] + dLat, c[0] + dLng, c[1] - dLat].map(v => v.toFixed(4)).join(',');
+  const q = postcode ? `${name}, ${postcode}` : name;
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&viewbox=${vb}&bounded=1&q=${encodeURIComponent(q)}`;
+  const j = await (await fetch(url, { signal })).json();
+  const typed = name.trim().replace(/\b\w/g, ch => ch.toUpperCase());
+  return (Array.isArray(j) ? j : []).map(x => {
+    const a = x.address || {};
+    const street = [a.house_number, a.road].filter(Boolean).join(' ');
+    const first = (x.display_name || '').split(',')[0].trim();
+    const nm = first && first.toLowerCase().includes(name.trim().toLowerCase()) ? first : typed;
+    const sub = [nm !== first ? first : '', street, a.village || a.town || a.city || a.suburb, a.postcode].filter(Boolean).join(', ');
+    return { name: nm, sub: sub || 'Named house', ll: [+x.lon, +x.lat], kind: 'house' };
+  }).sort((p1, p2) => haversine(c, p1.ll) - haversine(c, p2.ll));
 }
 async function searchPlaces(q, signal) {
   const c = searchCentre(), out = [], ql = q.toLowerCase();
@@ -637,12 +636,12 @@ async function searchPlaces(q, signal) {
         const j = await (await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(pcm[1] + ' ' + pcm[2]), { signal })).json();
         if (!j.result) return [];
         const pll = [j.result.longitude, j.result.latitude];
-        const found = await houseSearch(rest, pll, 1500, signal);
+        const found = await houseSearch(rest, pll, 3000, signal, j.result.postcode);
         return found.length ? found : [{ name: `${rest}, ${j.result.postcode}`, sub: 'House not on the map. Goes to the postcode, ask locally or call', ll: pll, kind: 'postcode' }];
       } catch (e) { if (e.name === 'AbortError') throw e; return []; }
     })();
   } else if (!/\d/.test(q) && q.trim().length >= 4) {
-    houseP = houseSearch(q.trim(), c, 15000, signal).catch(e => { if (e.name === 'AbortError') throw e; return []; });
+    houseP = new Promise(r => setTimeout(r, 900)).then(() => houseSearch(q.trim(), c, 15000, signal)).catch(e => { if (e.name === 'AbortError') throw e; return []; });
   }
   const houseNo = (q.match(/^\s*(\d+[a-z]?)\s+\D/i) || [])[1];
   const dLat = 0.45, dLng = 0.45 / Math.max(0.2, Math.cos(c[1] * Math.PI / 180));
