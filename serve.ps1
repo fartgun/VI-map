@@ -1,10 +1,10 @@
-# Tiny local web server for VI Map (no installs needed). Close this window to stop it.
+# Tiny local web server for Wrapt (no installs needed). Close this window to stop it.
 $port = 8080
 $root = $PSScriptRoot
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$port/")
-try { $listener.Start() } catch { Write-Host "Port $port is busy. Close the other VI Map window and try again."; Read-Host; exit }
-Write-Host "VI Map running at http://localhost:$port  (close this window to stop)"
+try { $listener.Start() } catch { Write-Host "Port $port is busy. Close the other Wrapt window and try again."; Read-Host; exit }
+Write-Host "Wrapt running at http://localhost:$port  (close this window to stop)"
 Start-Process "http://localhost:$port/"
 $types = @{ ".html"="text/html; charset=utf-8"; ".js"="text/javascript; charset=utf-8"; ".css"="text/css; charset=utf-8"; ".json"="application/json"; ".svg"="image/svg+xml"; ".png"="image/png" }
 while ($listener.IsListening) {

@@ -10,20 +10,22 @@ Owner: Griffin (Prestatyn, North Wales). Drives for Domino's, so phone navigatio
 - Style families, in this order: Standard (Auto/Light/Dark, Auto follows device dark mode), UK Roads, GTA VI (Auto/Day/Night, Auto follows sunrise/sunset). Grouped as Standard / Countries / Games; more of each will be added.
 - Everything in a style must match it: UK Roads uses UK road-sign look (Transport font, UK sign icons like the sign 880 speed camera); GTA VI uses Bebas Neue, pastel badge icons, cursor + sounds.
 - Crosshair cursor and map sounds exist only in game styles. Places are tappable in every style.
-- Map Details = what's drawn on the map. Settings = behaviour (camera alerts, alert sound, speed limit sign, crosshair, sounds, Google key).
+- Map Details = what's drawn on the map. Settings = behaviour (camera alerts, alert sound, spoken directions + voice, speed limit sign, crosshair, sounds, Google key).
 - Griffin dislikes em dashes in UI text. Keep copy plain and British English.
 
 ## Files
-- `index.html` - markup. Scripts load in order: maplibre (unpkg 4.7.1), pmtiles, `mapstyle.js`, `app.js`, `gta.js`, `places.js`. Bump the `?v=` numbers on every release.
+- `index.html` - markup. Scripts load in order: maplibre (unpkg 4.7.1), pmtiles, `mapstyle.js`, `app.js`, `gta.js`, `places.js`, `voice.js`. Bump the `?v=` numbers on every release.
 - `mapstyle.js` - themes (`THEMES`), `makeStyle()`, POI icon glyphs (`GLYPH`, `BY_SUB`, `BY_CLASS`, `TINT`), Overture buildings source.
 - `app.js` - core: location, follow camera, routing (FOSSGIS OSRM car/bike/foot, alternatives in preview), search (Photon + postcodes.io + Nominatim house names), PC directions panel, blips, picker. Debug handle: `window.__vimap`.
 - `gta.js` - Web Audio sounds, crosshair cursor, phone selection card, place clicks.
 - `places.js` - place cards (OSM via Nominatim/Overpass, optional Google Places), Map Details, Settings, speed cameras + alerts, voice search, phone search sheet (Home/Work/Saved/Nearby), app-feel bits.
+- `voice.js` - spoken turn-by-turn (browser speech synthesis), per-style voice settings (`STYLE`), mute button while driving, `window.viSay`/`window.viVoice` for places.js.
 - `style.css` - all styling. Theme tokens on `body[data-ui=std|uk|gta][data-mode=light|dark]`; `body.pc` / `body.phone` for layout.
 - `sw.js` - service worker (network-first). Bump `CACHE` name (`vimap-vNN`) on every release.
 - `fonts/` - hand-made SDF glyph PBFs (all 256 ranges must exist or MapLibre drops whole tiles). Generator: `tools/glyphs.py`.
 - `cams-gb.json` - all GB/Ireland speed cameras, refreshed weekly by `.github/workflows/cams.yml` (`tools/fetch_cams.py`).
 - `ROADMAP.md` - planned work.
+- `tests/` - Playwright smoke test (own `package.json`; `node_modules/` and `out/` are gitignored).
 
 ## Data sources (all free unless noted)
 - Map tiles: OpenFreeMap (`https://tiles.openfreemap.org/planet`, OpenMapTiles schema).
@@ -34,7 +36,8 @@ Owner: Griffin (Prestatyn, North Wales). Drives for Domino's, so phone navigatio
 - Google Places (optional, paid beyond free tier): user pastes a key in Settings; capped per day.
 
 ## Testing
-- Playwright harness lives outside the repo in the original session; recreate with mocked network if needed.
+- Smoke test: `tests/smoke.mjs` (run `cd tests && npm install && npx playwright install chromium && npm run smoke`). Loads phone + PC in all five style variants with outside servers mocked; checks JS/console errors, map loads, layout rules, PC never asks for location, all glyph ranges exist. `LIVE=1` uses the real network. Runs in GitHub Actions on every push (`.github/workflows/smoke.yml`). In Claude's cloud container set `CHROMIUM_PATH=/opt/pw-browsers/chromium`.
+- Add a check to the smoke test when adding a product rule that can break silently.
 - Always check: phone (390x844) and PC (1280x800), all three styles, no console errors.
 - Real-data checks on the live site after deploy.
 
