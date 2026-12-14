@@ -23,7 +23,7 @@ const LS_FAMILY = 'vimap.family.v1', LS_MODES = 'vimap.modes.v1';
 // PC = explorer (browse, search, blips, route previews). Phone = full sat nav.
 const PC = matchMedia('(hover: hover) and (pointer: fine)').matches && innerWidth > 700;
 document.body.classList.add(PC ? 'pc' : 'phone');
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 let opIdx = 0;
 
 // ---------- helpers ----------
