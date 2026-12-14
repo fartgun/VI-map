@@ -328,3 +328,14 @@ body[data-ui=gta] #dirSteps .tx{font-size:20px;letter-spacing:.02em}
 #dirSteps small{display:block;color:var(--dim);font-size:13px;margin-top:2px}
 #dirPanel .hint{padding:8px 14px;margin:0;border-top:1px solid var(--line)}
 .fromMark{width:22px;height:22px}.fromMark svg{width:100%;height:100%}
+
+.dft .row.from{position:relative}
+#dirFromIn{flex:1;height:38px;border-radius:8px;border:1.5px solid var(--dim);background:transparent;color:var(--ink);padding:0 10px;font:16px var(--font);outline:none}
+body[data-ui=gta] #dirFromIn{font-size:20px}
+#dirFromIn:focus{border-color:var(--accent)}
+#dirFromRes{position:absolute;left:24px;right:0;top:100%;z-index:3;list-style:none;margin:0;padding:0;background:var(--panel);border-radius:8px;box-shadow:var(--shadow);max-height:280px;overflow-y:auto}
+body[data-ui=gta] #dirFromRes{background:#121218}
+#dirFromRes:empty{display:none}
+#dirFromRes li{padding:9px 12px;cursor:pointer;font:16px var(--font)}
+#dirFromRes li:hover{background:var(--hl)}
+#dirFromRes small{display:block;color:var(--dim);font:12px Inter,sans-serif}

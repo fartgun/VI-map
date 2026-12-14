@@ -253,7 +253,7 @@ function onPos(p) {
   glide.lastFix = now;
   if (first) {
     S.dispHead = S.heading; player.setLngLat(ll).addTo(map);
-    if (PC) { setFollow(false); if (!S.dest) map.jumpTo({ center: ll, zoom: Math.max(map.getZoom(), 14) }); }
+    if (PC) { setFollow(false); if (locateWanted) { locateWanted = false; map.flyTo({ center: ll, zoom: Math.max(map.getZoom(), 15) }); } }
     else { toast('Location locked'); followCamera(true); }
   }
   $('speedVal').textContent = Math.round(S.speed * 2.23694);
@@ -263,12 +263,22 @@ function onPos(p) {
   speedLimit();
 }
 function onPosErr(err) {
+  if (PC) { locStarted = false; locateWanted = false; toast(err.code === 1 ? 'Location blocked in this browser' : 'Could not get your location'); if (S.dest && !S.from) renderDirections(); return; }
   if (err.code === 1) toast('Location blocked. Allow it in your browser to use GPS.', 4500);
   else toast('Waiting for GPS signal...');
 }
-if ('geolocation' in navigator) {
-  navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
-} else toast('This browser has no location support.');
+// Phone: location starts straight away. PC: only when you ask (locate button / "From my location"),
+// or silently if this browser already allowed it before, like the Google Maps website.
+let locStarted = false, locateWanted = false;
+function startLocation() {
+  if (locStarted) return true;
+  if (!('geolocation' in navigator)) { toast('This browser has no location support.'); return false; }
+  locStarted = true;
+  navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: !PC, maximumAge: PC ? 60000 : 0, timeout: 20000 });
+  return true;
+}
+if (!PC) startLocation();
+else if (navigator.permissions?.query) navigator.permissions.query({ name: 'geolocation' }).then(r => { if (r.state === 'granted') startLocation(); }).catch(() => {});
 
 // compass heading when stopped or walking
 function onOrient(e) {
@@ -555,11 +565,12 @@ function setFrom(ll, name) {
   if (S.dest) route().then(() => { if (S.route) fitRoute(); }); else renderDirections();
 }
 function renderDirections() {
-  const fromName = S.from ? S.from.name : (S.pos ? 'Your location' : 'Right-click the map: "Directions from here"');
-  $('dirFrom').textContent = fromName;
+  const fi = $('dirFromIn');
+  if (document.activeElement !== fi) fi.value = S.from ? S.from.name : (S.pos ? 'Your location' : '');
+  if (!S.from && !S.pos && S.dest) { $('dirSum').textContent = 'Choose a starting point'; $('dirSteps').innerHTML = ''; }
   $('dirTo').textContent = S.dest ? S.dest.name : 'Search, or right-click: "Directions to here"';
   $('dirMode').textContent = S.profile === 'car' ? 'Driving' : 'Walking';
-  if (!S.route) { $('dirSum').textContent = ''; $('dirSteps').innerHTML = ''; return; }
+  if (!S.route) { if (S.from || S.pos || !S.dest) { $('dirSum').textContent = ''; $('dirSteps').innerHTML = ''; } return; }
   $('dirSum').innerHTML = `<b>${esc(fmtTime(S.route.dur))}</b> ${esc(fmtDist(S.route.dist))}`;
   $('dirSteps').innerHTML = S.route.steps.map((st, i) => {
     const { arrow, txt } = stepText(st); const ref = (st.ref || '').split(';')[0];
@@ -571,7 +582,29 @@ $('dirSteps').addEventListener('click', e => {
   map.flyTo({ center: S.route.steps[+li.dataset.i].maneuver.location, zoom: 17.5 });
 });
 $('dirClose').onclick = () => { clearRoute(); setFrom(null); $('dirPanel').hidden = true; document.body.classList.remove('dirs'); };
-$('dirMine').onclick = () => setFrom(null);
+$('dirMine').onclick = () => { if (startLocation()) { if (!S.pos) toast('Finding your location...'); setFrom(null); } };
+// start-point search box
+{
+  let t, ab, res = [];
+  const inp = $('dirFromIn'), ul = $('dirFromRes');
+  inp.addEventListener('focus', () => inp.select());
+  inp.addEventListener('input', () => {
+    clearTimeout(t); const q = inp.value.trim();
+    if (q.length < 2) { ul.innerHTML = ''; return; }
+    t = setTimeout(async () => {
+      const c = S.pos || map.getCenter().toArray();
+      try {
+        ab?.abort(); ab = new AbortController();
+        const j = await (await fetch(`${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=6&lon=${c[0]}&lat=${c[1]}`, { signal: ab.signal })).json();
+        res = (j.features || []).map(f => { const p = f.properties; return { name: p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city || 'Place', sub: [p.street, p.city, p.country].filter(Boolean).join(', '), ll: f.geometry.coordinates }; });
+        ul.innerHTML = res.map((r, i) => `<li data-i="${i}">${esc(r.name)}<small>${esc(r.sub)}</small></li>`).join('');
+      } catch {}
+    }, 300);
+  });
+  ul.addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (!li) return; const r = res[+li.dataset.i]; ul.innerHTML = ''; inp.blur(); setFrom(r.ll, r.name); });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && res[0]) ul.querySelector('li')?.click(); if (e.key === 'Escape') { ul.innerHTML = ''; inp.blur(); renderDirections(); } });
+  inp.addEventListener('blur', () => setTimeout(() => { ul.innerHTML = ''; renderDirections(); }, 200));
+}
 $('dirSwap').onclick = () => {
   if (!S.dest) return;
   const oldFrom = S.from || (S.pos ? { ll: S.pos, name: 'Your location' } : null);
@@ -742,7 +775,11 @@ new ResizeObserver(layoutButtons).observe($('fabsTop'));
 addEventListener('resize', layoutButtons);
 map.on('rotate', syncCompass); map.on('pitch', syncCompass); map.on('load', syncCompass);
 $('recentrePill').addEventListener('click', () => { if (!S.pos) return; S.zoomHold = 0; setFollow(true); followCamera(false); });
-if (PC) $('recenter').addEventListener('click', e => { e.stopImmediatePropagation(); if (S.pos) map.flyTo({ center: S.disp || S.pos, zoom: Math.max(map.getZoom(), 15), bearing: 0, pitch: 0 }); else toast('Location not available'); }, true);
+if (PC) $('recenter').addEventListener('click', e => {
+  e.stopImmediatePropagation();
+  if (S.pos) map.flyTo({ center: S.disp || S.pos, zoom: Math.max(map.getZoom(), 15), bearing: 0, pitch: 0 });
+  else { locateWanted = true; if (startLocation()) toast('Finding your location...'); }
+}, true);
 $('endTrip').addEventListener('click', () => { clearRoute(); toast('Route ended'); });
 
 // ---------- install as an app ----------
