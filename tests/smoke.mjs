@@ -581,6 +581,35 @@ async function checkTurnCamera(browser, origin) {
 }
 
 // Every font folder needs all 256 glyph ranges, or MapLibre drops whole tiles.
+// Possible mobile cameras (GoSafe sites): off by default, warns when turned on and driving towards a site
+async function checkMobileCams(browser, origin) {
+  const problems = [];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London' });
+  await mockNetwork(ctx, origin, new Set());
+  await ctx.addInitScript(() => { try { localStorage.setItem('vimap.family.v1', '"standard"'); localStorage.setItem('vimap.view.v1', JSON.stringify({ c: [-3.40, 53.337], z: 15 })); } catch {} });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
+  await page.goto(origin + '/index.html', { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__vimap && !!document.getElementById('setMobCams'), null, { timeout: 20000 });
+  const site = [-3.3958, 53.33755];   // GoSafe site: A548 Prestatyn Road, Prestatyn
+  const drive = () => page.evaluate(s => window.__vimap.onPos({ coords: { latitude: s[1], longitude: s[0] - 0.005, accuracy: 5, speed: 13, heading: 90 } }), site);
+  const banner = () => page.evaluate(() => { const b = document.getElementById('camAlert'); return b.hidden ? '' : b.textContent; });
+  const off = await page.evaluate(() => ({ box: document.getElementById('setMobCams').checked, mob: window.__mobCams() }));
+  if (off.box || off.mob) problems.push('mobile camera warnings should be off by default');
+  await page.evaluate(() => { const f = document.getElementById('setCamAlerts'); if (f.checked) f.click(); });   // fixed camera alerts off, so only the mobile one can show
+  await drive(); await page.waitForTimeout(1500);
+  if (/mobile/i.test(await banner())) problems.push('mobile camera warning shown while the setting is off');
+  await page.evaluate(() => document.getElementById('setMobCams').click());
+  await page.waitForFunction(() => (window.__mobCams() || []).length > 100, null, { timeout: 10000 }).catch(() => problems.push('mobile-cams.json did not load'));
+  await drive(); await page.waitForTimeout(1500);
+  const txt = await banner();
+  if (!/Possible mobile camera/.test(txt)) problems.push(`no "Possible mobile camera" warning driving towards a GoSafe site (banner: "${txt}")`);
+  if (!/30 limit/.test(txt)) problems.push(`warning should give the site's 30 limit (banner: "${txt}")`);
+  await page.screenshot({ path: path.join(OUT, 'mobile-camera-warning.png') });
+  await ctx.close();
+  return problems;
+}
+
 async function checkFonts() {
   const problems = [];
   const dir = path.join(ROOT, 'fonts');
@@ -622,6 +651,9 @@ if (!LIVE) {
   let sp; try { sp = await checkSpeedLimit(browser, origin); } catch (e) { sp = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(sp.length ? `FAIL  speed limit\n      ${sp.join('\n      ')}` : 'ok    speed limit (tile cache, 20 to 60 mph near Rhuddlan, speeding colours, servers down)');
   failed += sp.length ? 1 : 0;
+  let mc; try { mc = await checkMobileCams(browser, origin); } catch (e) { mc = [`test crashed: ${e.message.split('\n')[0]}`]; }
+  console.log(mc.length ? `FAIL  mobile cameras\n      ${mc.join('\n      ')}` : 'ok    mobile cameras (off by default, warns near a GoSafe site when on)');
+  failed += mc.length ? 1 : 0;
   let tr; try { tr = await checkTrail(browser, origin); } catch (e) { tr = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(tr.length ? `FAIL  route trail\n      ${tr.join('\n      ')}` : 'ok    route trail (line starts at the arrow, faded trail kept through reroutes)');
   failed += tr.length ? 1 : 0;

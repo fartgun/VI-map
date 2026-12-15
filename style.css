@@ -651,12 +651,18 @@ body[data-ui=gta] #chips button.on{background:var(--accent);color:var(--accentIn
 #camAlert[hidden]{display:none}
 #camAlert i{width:38px;height:38px;border-radius:50%;background:#fff;color:#d93025;display:grid;place-items:center}
 #camAlert i svg{width:24px;height:24px}
-#camAlert b{display:block;font-size:16px}#camAlert small{font-size:14px;opacity:.9}
+#camAlert b{display:block;font-size:16px;white-space:nowrap}#camAlert small{font-size:14px;opacity:.9}
 body[data-ui=gta] #camAlert{background:#111;border:2px solid #ff6b6b;font-family:'Bebas Neue',sans-serif;letter-spacing:.04em}
 body[data-ui=gta] #camAlert b{font-size:22px;font-weight:400;color:#ff6b6b}
 body[data-ui=gta] #camAlert small{font-size:17px}
 body[data-ui=uk] #camAlert{background:#fff;color:#111;border:3px solid #111;border-radius:6px;font-family:'Transport',Inter,sans-serif}
 body[data-ui=uk] #camAlert i{background:#111;color:#fff;border-radius:4px}
+/* possible mobile camera: amber, so it reads as a softer warning than a fixed camera */
+#camAlert.mob{background:#f29900;color:#111}
+#camAlert.mob i{color:#b06f00}
+body[data-ui=gta] #camAlert.mob{background:#111;color:#fff;border-color:#ffc04d}
+body[data-ui=gta] #camAlert.mob b{color:#ffc04d}
+body[data-ui=uk] #camAlert.mob{background:#ffd200;color:#111}
 /* Google-ready place card: photo strip, weekly hours, contact block */
 .ps-photos{display:flex;gap:8px;overflow-x:auto;margin-top:12px;scrollbar-width:none}
 .ps-photos[hidden]{display:none}
@@ -854,6 +860,8 @@ body[data-ui=px] #chips button{background:#1b1f4a;color:#fff;box-shadow:0 0 0 2p
 body[data-ui=px] #chips button.on{background:var(--accent);color:var(--accentInk)}
 body[data-ui=px] #camAlert{background:#1b1f4a;color:#fff;box-shadow:0 0 0 2px #ff4f7b,0 0 0 4px #0c0e24}
 body[data-ui=px] #camAlert b{color:#ff8fa8}
+body[data-ui=px] #camAlert.mob{background:#1b1f4a;color:#fff;box-shadow:0 0 0 2px #ffc94d,0 0 0 4px #0c0e24}
+body[data-ui=px] #camAlert.mob b{color:#ffd970}
 body[data-ui=px] .bub{background:#1b1f4a;color:#fff;border:2px solid #fff;box-shadow:0 0 0 2px #0c0e24,4px 5px 0 2px rgba(0,0,0,.3);font-size:17px;font-weight:600;padding:5px 10px 4px}
 body[data-ui=px] .bub .rf{background:#ffd23f;color:#1b1f4a;border-radius:2px}
 body[data-ui=px] .bubMark .tail{background:#ffd23f;width:10px;height:10px;left:-5px;bottom:4px;border-radius:0;box-shadow:0 0 0 2px #0c0e24}
