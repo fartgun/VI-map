@@ -12,6 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/fetch_cams.py
+        continue-on-error: true   # Overpass is often down; keep last week's file and still update mobile sites
       - run: python3 tools/fetch_mobile_cams.py
         continue-on-error: true
       - run: |
