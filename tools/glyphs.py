@@ -1,6 +1,9 @@
 """Make MapLibre SDF glyph PBFs from a TTF.
 
-  python tools/glyphs.py <font.ttf> "<Font Stack Name>"
+  python tools/glyphs.py <font.ttf> "<Font Stack Name>" [raise]
+
+raise (24 px units, default 0) lifts every glyph, for fonts whose capitals sit low in the em box
+and so look below centre in road shields and labels (Jersey 10 uses 3).
 
 Writes fonts/<Font Stack Name>/<start>-<end>.pbf for all 256 ranges (MapLibre drops whole
 tiles if a range is missing, so ranges the font doesn't cover are written empty).
@@ -28,7 +31,7 @@ def fld(num, val): return varint(num << 3 | 2) + varint(len(val)) + val
 def num(f, v): return varint(f << 3) + varint(v)
 
 
-def glyph(face, code):
+def glyph(face, code, lift=0):
     face.set_char_size(SIZE * 64); face.load_char(code, freetype.FT_LOAD_DEFAULT)
     adv = round(face.glyph.advance.x / 64)
     face.set_char_size(SIZE * UP * 64); face.load_char(code, freetype.FT_LOAD_RENDER | freetype.FT_LOAD_TARGET_MONO)
@@ -52,19 +55,20 @@ def glyph(face, code):
     s = d[ys.astype(int)][:, xs.astype(int)]
     val = np.clip(np.round(255 - 255 * (s / RADIUS + CUTOFF)), 0, 255).astype(np.uint8)
     return (num(1, code) + fld(2, val.tobytes()) + num(3, w) + num(4, h) +
-            num(5, zz(x0)) + num(6, zz(y1 - 27)) + num(7, adv))
+            num(5, zz(x0)) + num(6, zz(y1 - 27 + lift)) + num(7, adv))
 
 
-def main(ttf, name):
+def main(ttf, name, lift='0'):
+    lift = int(lift)
     face = freetype.Face(ttf)
     codes = sorted(c for c, _ in face.get_chars() if c < 65536)
     out = os.path.join(os.path.dirname(__file__), '..', 'fonts', name); os.makedirs(out, exist_ok=True)
     for start in range(0, 65536, 256):
         rng = f'{start}-{start + 255}'
-        gl = b''.join(fld(3, glyph(face, c)) for c in codes if start <= c <= start + 255)
+        gl = b''.join(fld(3, glyph(face, c, lift)) for c in codes if start <= c <= start + 255)
         stack = fld(1, name.encode()) + fld(2, rng.encode()) + gl
         open(os.path.join(out, rng + '.pbf'), 'wb').write(fld(1, stack))
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])

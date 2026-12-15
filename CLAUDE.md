@@ -22,7 +22,7 @@ Owner: Griffin (Prestatyn, North Wales). Drives for Domino's, so phone navigatio
 - `voice.js` - spoken turn-by-turn (browser speech synthesis), per-style voice settings (`STYLE`), mute button while driving, `window.viSay`/`window.viVoice` for places.js.
 - `style.css` - all styling. Theme tokens on `body[data-ui=std|uk|gta][data-mode=light|dark]`; `body.pc` / `body.phone` for layout.
 - `sw.js` - service worker (network-first). Bump `CACHE` name (`vimap-vNN`) on every release.
-- `fonts/` - hand-made SDF glyph PBFs (all 256 ranges must exist or MapLibre drops whole tiles). Generator: `tools/glyphs.py <font.ttf> "<Stack Name>"` (needs freetype-py, numpy, scipy).
+- `fonts/` - hand-made SDF glyph PBFs (all 256 ranges must exist or MapLibre drops whole tiles). Generator: `tools/glyphs.py <font.ttf> "<Stack Name>" [raise]` (Jersey 10 was made with raise 3 so it centres in shields; needs freetype-py, numpy, scipy).
 - `cams-gb.json` - all GB/Ireland speed cameras, refreshed weekly by `.github/workflows/cams.yml` (`tools/fetch_cams.py`).
 - `ROADMAP.md` - planned work.
 - `tests/` - Playwright smoke test (own `package.json`; `node_modules/` and `out/` are gitignored).
