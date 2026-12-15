@@ -420,7 +420,7 @@ function addPoi(map, id, theme) {
   const R = 2, glyph = new Path2D(GLYPH[key]);
   if (theme.ui === 'px') {
     // Pixel Quest: square badge, hard black outline, solid drop shadow offset down-right (no blur), chunky glyph
-    const S = 30 * R, [c, g] = canvas(S, S), o = 3 * R, w = S - 2 * o - 2 * R;
+    const S = 30 * R, [c, g] = canvas(S, S), w = 22 * R, o = (S - w) / 2;   // badge centred on the point, shadow hangs off bottom right
     g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(o + 2 * R, o + 2 * R, w, w);
     g.fillStyle = '#111111'; g.fillRect(o, o, w, w);
     g.fillStyle = gtaBg; g.fillRect(o + 2 * R, o + 2 * R, w - 4 * R, w - 4 * R);

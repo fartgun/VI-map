@@ -104,9 +104,9 @@ const blipSvg = (t, colour) => {
   const b = BLIP_TYPES[t] || BLIP_TYPES.star, d = (window.VI_GLYPH || {})[b.glyph] || '';
   if (document.body.dataset.ui === 'px') {   // Pixel Quest: square badge with a hard pixel shadow
     const c = colour || b.gta, ink = isLight(c) ? '#111' : '#fff';
-    return `<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><rect x="5" y="5" width="25" height="25" fill="rgba(0,0,0,.5)"/><rect x="2" y="2" width="25" height="25" fill="#111"/>` +
-      `<rect x="4" y="4" width="21" height="21" fill="${c}"/><rect x="4" y="4" width="21" height="2" fill="rgba(255,255,255,.55)"/>` +
-      `<path d="${d}" fill="${ink}" fill-rule="evenodd" transform="translate(6.5 6.5) scale(.667)" shape-rendering="auto"/></svg>`;
+    return `<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><rect x="5.5" y="5.5" width="25" height="25" fill="rgba(0,0,0,.5)"/><rect x="3.5" y="3.5" width="25" height="25" fill="#111"/>` +
+      `<rect x="5.5" y="5.5" width="21" height="21" fill="${c}"/><rect x="5.5" y="5.5" width="21" height="2" fill="rgba(255,255,255,.55)"/>` +
+      `<path d="${d}" fill="${ink}" fill-rule="evenodd" transform="translate(8 8) scale(.667)" shape-rendering="auto"/></svg>`;
   }
   if (document.body.dataset.ui !== 'gta') {
     const c = colour || b.uk, ink = colour && isLight(colour) ? '#111' : '#fff';

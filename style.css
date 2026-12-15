@@ -838,6 +838,17 @@ body[data-ui=px] #selCard{border-left:0;background:#1b1f4a;color:#fff;box-shadow
 body[data-ui=px] #selCard button{background:var(--accent);color:#1b1f4a;font-size:17px;font-weight:700}
 body[data-ui=px] #scName{font-size:24px;text-transform:none;font-weight:700}
 body[data-ui=px] #scType{font-size:15px}
+/* Pixel Quest cursor: chunky corner brackets that snap tight round a place, with a bobbing pixel pointer above it */
+#gtaCursor .pxsel{display:none}
+body[data-ui=px] #gtaCursor .ring{display:none}
+body[data-ui=px] #gtaCursor .pxsel{display:inline}
+body[data-ui=px] #gtaCursor svg{filter:none}
+body[data-ui=px] #gtaCursor .br{transform-origin:32px 32px;transition:transform .12s steps(3)}
+body[data-ui=px] #gtaCursor.snap .br{transform:scale(1.15)}
+body[data-ui=px] #gtaCursor .ptr{display:none}
+body[data-ui=px] #gtaCursor.snap .ptr{display:inline;animation:pxBob .6s steps(2) infinite}
+body[data-ui=px] #gtaCursor.snap .dot{display:none}
+@keyframes pxBob{from{translate:0 -6px}to{translate:0 -2px}}
 body[data-ui=px] #gtaCursor .tip{font-size:19px;letter-spacing:0;background:#1b1f4a;padding:2px 8px;box-shadow:0 0 0 2px #fff,0 0 0 4px #0c0e24;text-shadow:none}
 body[data-ui=px] #chips button{background:#1b1f4a;color:#fff;box-shadow:0 0 0 2px #fff,0 0 0 4px #0c0e24}
 body[data-ui=px] #chips button.on{background:var(--accent);color:var(--accentInk)}
