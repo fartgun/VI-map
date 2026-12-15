@@ -351,7 +351,9 @@ const GLYPH = {
   grave: 'M6.5 20.5V8.8a5.5 5.5 0 0111 0v11.7zm4.3-12.2v2.2H8.6v2.2h2.2v4.6h2.4v-4.6h2.2v-2.2h-2.2V8.3zM3.5 20.5h17v2h-17z',
   info: 'M12 1.8a10.2 10.2 0 110 20.4 10.2 10.2 0 010-20.4zm-1.3 8v8.6h2.6V9.8zM12 5a1.6 1.6 0 100 3.2A1.6 1.6 0 0012 5z',
   briefcase: 'M8.3 3h7.4v3.3H21.5v14.2h-19V6.3h5.8zm2.3 2.1v1.2h2.8V5.1zM2.5 11.5h19v2h-19z',
-  speedcam: 'M3 8.2h12.6v8.6H3zm4.2 1.9a2.4 2.4 0 100 4.8 2.4 2.4 0 000-4.8zM16.4 10.3l5-2.3v9l-5-2.3zM5 4.5h5.2v2.6H5zM8 17.6h2.6v4.4H8z'
+  speedcam: 'M3 8.2h12.6v8.6H3zm4.2 1.9a2.4 2.4 0 100 4.8 2.4 2.4 0 000-4.8zM16.4 10.3l5-2.3v9l-5-2.3zM5 4.5h5.2v2.6H5zM8 17.6h2.6v4.4H8z',
+  // mobile camera van: van body + cab, wheels cut out, camera box on the roof
+  mobcam: 'M1.5 9h13.5v8H1.5zM15 11h4.3l3.2 3.4V17H15zM4 17a2.4 2.4 0 104.8 0 2.4 2.4 0 00-4.8 0zm11.2 0a2.4 2.4 0 104.8 0 2.4 2.4 0 00-4.8 0zM4 4h7v3.6H4zm7.6 1l2.4-1.2v3.6l-2.4-1.2z'
 };
 // which glyph for a place: subclass first (most shops are class "shop"), then class
 const BY_SUB = { clothes: 'tshirt', boutique: 'tshirt', fashion: 'tshirt', shoes: 'shoe', gift: 'gift', charity: 'heart', second_hand: 'heart',
@@ -370,12 +372,12 @@ const BY_CLASS = { restaurant: 'food', fast_food: 'burger', cafe: 'coffee', bake
   dentist: 'tooth', pharmacy: 'pill', veterinary: 'cross', bank: 'bank', railway: 'rail', bus: 'bus', attraction: 'star', museum: 'star',
   art_gallery: 'star', cinema: 'film', theatre: 'star', hairdresser: 'scissors', post: 'post', police: 'police', fire_station: 'police',
   town_hall: 'hall', car: 'car', car_repair: 'spanner', sports: 'dumbbell', fitness: 'dumbbell', stadium: 'star', swimming_pool: 'dumbbell',
-  golf: 'star', playground: 'star', laundry: 'laundry', mobile_phone: 'phone', aerialway: 'star', ferry_terminal: 'plane', airport: 'plane', parking: 'parking', bicycle_parking: 'parking', park: 'tree', office: 'briefcase', pitch: 'ball', monument: 'monument', bicycle_rental: 'bike', bicycle: 'bike', harbor: 'anchor', sports_centre: 'dumbbell', music: 'note', castle: 'castle', cemetery: 'grave', cycling: 'bike', running: 'dumbbell', escape_game: 'controller', picnic_site: 'tree', water_park: 'umbrella', hackerspace: 'controller', tennis: 'ball', cricket: 'ball', rugby_union: 'ball', sailing: 'anchor', swimming: 'dumbbell', zoo: 'paw', dog_park: 'paw', information: 'info', speed_camera: 'speedcam', motorcycle_parking: 'parking', charging_station: 'fuel' };
+  golf: 'star', playground: 'star', laundry: 'laundry', mobile_phone: 'phone', aerialway: 'star', ferry_terminal: 'plane', airport: 'plane', parking: 'parking', bicycle_parking: 'parking', park: 'tree', office: 'briefcase', pitch: 'ball', monument: 'monument', bicycle_rental: 'bike', bicycle: 'bike', harbor: 'anchor', sports_centre: 'dumbbell', music: 'note', castle: 'castle', cemetery: 'grave', cycling: 'bike', running: 'dumbbell', escape_game: 'controller', picnic_site: 'tree', water_park: 'umbrella', hackerspace: 'controller', tennis: 'ball', cricket: 'ball', rugby_union: 'ball', sailing: 'anchor', swimming: 'dumbbell', zoo: 'paw', dog_park: 'paw', information: 'info', speed_camera: 'speedcam', mobile_camera: 'mobcam', motorcycle_parking: 'parking', charging_station: 'fuel' };
 // [GTA pastel badge, UK solid circle]
 const TINT = {
   parking: ['#7cb8ff', '#3367d6'], glasses: ['#9ec5ff', '#1a73e8'], ball: ['#86e0a3', '#188038'], monument: ['#ffe27a', '#5f6368'],
   bike: ['#86e0a3', '#188038'], anchor: ['#9ec5ff', '#1a73e8'], castle: ['#ffe27a', '#5f6368'], grave: ['#d0d0d0', '#5f6368'],
-  info: ['#9ec5ff', '#5f6368'], briefcase: ['#e0e0e0', '#5f6368'], speedcam: ['#ff7b7b', '#f29900'],
+  info: ['#9ec5ff', '#5f6368'], briefcase: ['#e0e0e0', '#5f6368'], speedcam: ['#ff7b7b', '#f29900'], mobcam: ['#ffc04d', '#c2410c'],
   controller: ['#c9b2ff', '#a142f4'], note: ['#c9b2ff', '#a142f4'], flag: ['#86e0a3', '#188038'], paw: ['#ffe27a', '#188038'],
   tree: ['#86e0a3', '#188038'], umbrella: ['#9ec5ff', '#1a73e8'], camera: ['#ffffff', '#5f6368'],
   food: ['#9ec5ff', '#e8710a'], burger: ['#9ec5ff', '#e8710a'], coffee: ['#c9b2ff', '#e8710a'], bread: ['#ffe27a', '#e8710a'], icecream: ['#ffc2dc', '#e8710a'],

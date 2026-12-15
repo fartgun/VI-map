@@ -659,6 +659,7 @@ body[data-ui=uk] #camAlert{background:#fff;color:#111;border:3px solid #111;bord
 body[data-ui=uk] #camAlert i{background:#111;color:#fff;border-radius:4px}
 /* possible mobile camera: amber, so it reads as a softer warning than a fixed camera */
 #camAlert.mob{background:#f29900;color:#111}
+#camAlert em{display:block;font-style:normal;font-size:12px;opacity:.85;max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #camAlert.mob i{color:#b06f00}
 body[data-ui=gta] #camAlert.mob{background:#111;color:#fff;border-color:#ffc04d}
 body[data-ui=gta] #camAlert.mob b{color:#ffc04d}
