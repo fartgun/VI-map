@@ -253,9 +253,9 @@ html,body{height:100dvh;overscroll-behavior:none}
   body[data-ui=gta] #areaName{font-size:26px}
   body[data-ui=gta] #areaSub{font-size:17px}
   body[data-ui=uk] #areaName{font-size:17px}
-  #hudRight{flex-direction:row;flex-wrap:wrap;align-items:flex-end;gap:8px}
-  #limit{order:1}#speed{order:2}#area{order:4}
-  #hudRight::after{content:'';flex-basis:100%;order:3;height:0}
+  /* limit sign sits above the speed box, area name beside it: the speed box never moves when the sign comes and goes */
+  #hudRight{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"lim ." "spd area";align-items:end;gap:8px}
+  #limit{grid-area:lim;justify-self:center}#speed{grid-area:spd;min-width:60px;box-sizing:border-box}#area{grid-area:area;align-self:center;justify-self:start}
   body.routing #profileBtn{display:none}
   #tripEta,#tripMeta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #limit{width:60px;height:60px;font-size:26px;border-width:7px}
@@ -837,6 +837,8 @@ body[data-ui=px] #navArrow svg path{fill:#1b1f4a}
 body[data-ui=px] #navDist{color:var(--accent)}
 body[data-ui=px] #navRef{background:#ffd23f;color:#1b1f4a}
 body[data-ui=px] #area{color:#fff;text-shadow:2px 0 0 #0c0e24,-2px 0 0 #0c0e24,0 2px 0 #0c0e24,0 -2px 0 #0c0e24,2px 2px 0 #0c0e24,-2px 2px 0 #0c0e24,2px -2px 0 #0c0e24,-2px -2px 0 #0c0e24,4px 4px 0 rgba(0,0,0,.35)}
+/* limit roundel: pixel digits, bigger and centred (Jersey 10 sits low in its line box, unlike Transport which needs the nudge down) */
+body[data-ui=px] #limit{font-size:38px!important;font-size-adjust:none;line-height:1;padding:0 0 0 1px;letter-spacing:0}
 body[data-ui=px] #areaName{font-size:clamp(24px,3.8vw,34px);font-weight:700;line-height:1}
 body[data-ui=px] #areaSub{font-size:16px;color:#ffd23f}
 body[data-ui=px] #radar{box-shadow:0 0 0 2px #fff,0 0 0 4px #0c0e24,4px 5px 0 3px rgba(0,0,0,.3)}
