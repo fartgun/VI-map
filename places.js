@@ -31,7 +31,7 @@ const IC = {
 
 // ============ settings: Map Details ============
 const LS_D = 'vimap.details.v1';
-const D = Object.assign({ crosshair: true, places: true, b3d: true, transit: false, bike: false, parking: false, saved: true, lights: false, limit: true, cams: true, camAlerts: true, camSound: true, quietNav: true }, store.get(LS_D, {}));
+const D = Object.assign({ crosshair: true, places: true, b3d: true, transit: false, bike: false, parking: false, saved: true, lights: false, limit: true, cams: true, camAlerts: true, mobCams: false, camSound: true, quietNav: true }, store.get(LS_D, {}));
 window.viDetails = D;
 // speed camera state (declared early: the map layer code below uses it on load)
 const LS_CAM = 'vimap.cams.v3', CELL = 0.5, CAM_DAYS = 14;
@@ -643,6 +643,7 @@ setS.innerHTML = `<div class="grab"></div>
   <h4 class="set-h phone-only">Driving</h4>
   <div class="det-rows phone-only">
     ${sw('setCamAlerts', 'Speed camera alerts', 'Warns you when driving towards a camera', (window.VI_GLYPH || {}).speedcam || '')}
+    ${sw('setMobCams', 'Possible mobile cameras', 'Off by default. Warns near spots where mobile camera vans are expected this period (GoSafe list, Wales only, updated weekly). A van may not be there.', (window.VI_GLYPH || {}).speedcam || '')}
     ${sw('setCamSound', 'Alert sound', 'Beep and vibrate with the warning', 'M3 9h4l5-4v14l-5-4H3zm13.5 3a4.5 4.5 0 00-2.5-4v8a4.5 4.5 0 002.5-4z')}
     ${sw('setVoice', 'Spoken directions', 'Read out each turn while you drive', 'M12 2a3 3 0 013 3v6a3 3 0 01-6 0V5a3 3 0 013-3zm-7 9h2a5 5 0 0010 0h2a7 7 0 01-6 6.9V21h-2v-3.1A7 7 0 015 11z')}
     ${sw('setQuiet', 'Quiet map while driving', 'Only show fuel, car parks and big landmarks during a route', 'M12 2a7 7 0 017 7c0 5-7 13-7 13S5 14 5 9a7 7 0 017-7zm0 4.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z')}
@@ -666,7 +667,7 @@ setS.innerHTML = `<div class="grab"></div>
   </div>`;
 document.body.appendChild(setS);
 function paintSettings() {
-  $('setCamAlerts').checked = !!D.camAlerts; $('setCamSound').checked = D.camSound !== false; $('setLimit').checked = D.limit !== false; $('setQuiet').checked = D.quietNav !== false;
+  $('setCamAlerts').checked = !!D.camAlerts; $('setMobCams').checked = !!D.mobCams; $('setCamSound').checked = D.camSound !== false; $('setLimit').checked = D.limit !== false; $('setQuiet').checked = D.quietNav !== false;
   const vo = window.viVoice;
   $('setVoice').checked = !!vo?.on; $('setVoiceBox').hidden = !vo?.supported;
   if (vo) $('setVoiceName').innerHTML = '<option value="">Automatic (British English)</option>' + vo.list().map(v => `<option value="${esc(v.uri)}"${v.uri === vo.voice ? ' selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('');
@@ -684,6 +685,7 @@ function closeSettings() { setS.classList.remove('up'); document.body.classList.
 window.viSettings = openSettings;
 $('setClose').onclick = closeSettings;
 $('setCamAlerts').onchange = e => { D.camAlerts = e.target.checked; saveD(); };
+$('setMobCams').onchange = e => { D.mobCams = e.target.checked; saveD(); if (D.mobCams) loadMobCams(); };
 $('setCamSound').onchange = e => { D.camSound = e.target.checked; saveD(); };
 $('setVoice').onchange = e => { window.viVoice?.setOn(e.target.checked); if (e.target.checked) window.viVoice?.test(); };
 $('setVoiceName').onchange = e => window.viVoice?.setVoice(e.target.value);
@@ -873,25 +875,44 @@ map.on('moveend', () => { if (D.cams) loadCams(); });
 setInterval(() => { if (D.cams && S.pos) loadCams(); }, 60000);
 map.getSource('x-cams')?.setData(camData());
 // warning when driving towards one (works in every style, not just GTA)
-let actx; function beep() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); [0, 0.22].forEach(t => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 1320; o.type = 'sine'; g.gain.setValueAtTime(0.0001, actx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.35, actx.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + t + 0.16); o.connect(g).connect(actx.destination); o.start(actx.currentTime + t); o.stop(actx.currentTime + t + 0.18); }); } catch {} }
+let actx; function beep(n = 2) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); [0, 0.22].slice(0, n).forEach(t => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 1320; o.type = 'sine'; g.gain.setValueAtTime(0.0001, actx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.35, actx.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + t + 0.16); o.connect(g).connect(actx.destination); o.start(actx.currentTime + t); o.stop(actx.currentTime + t + 0.18); }); } catch {} }
 const camBox = document.createElement('div'); camBox.id = 'camAlert'; camBox.hidden = true; document.body.appendChild(camBox);
 let camWarned = '';
 const brg = (a, b) => { const r = Math.PI / 180, y = Math.sin((b[0] - a[0]) * r) * Math.cos(b[1] * r), x = Math.cos(a[1] * r) * Math.sin(b[1] * r) - Math.sin(a[1] * r) * Math.cos(b[1] * r) * Math.cos((b[0] - a[0]) * r); return (Math.atan2(y, x) / r + 360) % 360; };
-setInterval(() => {
-  if (PC || !D.cams || !D.camAlerts || !S.pos || !(S.speed > 4)) { camBox.hidden = true; return; }
+// possible mobile camera sites (GoSafe, Wales), opt-in: a van parks somewhere along the stretch, so the warning is wider and softer
+let mobCams = null;
+function loadMobCams() {
+  if (mobCams || PC) return; mobCams = [];
+  fetch('mobile-cams.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => { mobCams = j?.p || []; }).catch(() => { mobCams = null; });
+}
+if (D.mobCams) loadMobCams();
+function nearestAhead(list, max, cone) {
   let best = null;
-  for (const c of camPoints()) {
-    const d = V.haversine(S.pos, c); if (d > 600 || d < 15) continue;
+  for (const c of list) {
+    const d = V.haversine(S.pos, c); if (d > max || d < 15) continue;
     const off = Math.abs(((brg(S.pos, c) - (S.heading || 0)) + 540) % 360 - 180);
-    if (off < 35 && (!best || d < best.d)) best = { c, d };
+    if (off < cone && (!best || d < best.d)) best = { c, d };
   }
+  return best;
+}
+setInterval(() => {
+  if (PC || !S.pos || !(S.speed > 4)) { camBox.hidden = true; return; }
+  let best = D.cams && D.camAlerts ? nearestAhead(camPoints(), 600, 35) : null, mob = false;
+  if (!best && D.mobCams && mobCams?.length) { best = nearestAhead(mobCams, 800, 45); mob = !!best; }
   if (!best) { camBox.hidden = true; return; }
   const sp = best.c[2];
-  camBox.innerHTML = `<i>${svg((window.VI_GLYPH || {}).speedcam || '')}</i><div><b>${best.c[3] ? 'Average speed camera' : 'Speed camera'}</b><small>${V.fmtDist(best.d)}${sp ? ' · ' + esc(sp) + ' limit' : ''}</small></div>`;
+  const title = mob ? 'Possible mobile camera' : best.c[3] ? 'Average speed camera' : 'Speed camera';
+  camBox.classList.toggle('mob', mob);
+  camBox.innerHTML = `<i>${svg((window.VI_GLYPH || {}).speedcam || '')}</i><div><b>${title}</b><small>${V.fmtDist(best.d)}${sp ? ' · ' + esc(sp) + ' limit' : ''}</small></div>`;
   camBox.hidden = false;
-  const key = best.c.join(',');
-  if (key !== camWarned) { camWarned = key; if (D.camSound !== false) { beep(); try { navigator.vibrate?.([150, 80, 150]); } catch {} } if (S.navActive) setTimeout(() => window.viSay?.(`${best.c[3] ? 'Average speed camera' : 'Speed camera'} ahead${sp ? ', ' + String(sp).replace(/\D+$/, '') + ' limit' : ''}.`), 500); }
+  const key = best.c.slice(0, 2).join(',');
+  if (key !== camWarned) {
+    camWarned = key;
+    if (D.camSound !== false) { beep(mob ? 1 : 2); try { navigator.vibrate?.(mob ? [150] : [150, 80, 150]); } catch {} }
+    if (S.navActive) setTimeout(() => window.viSay?.(mob ? `Possible mobile speed camera ahead${sp ? ', ' + String(sp).replace(/\D+$/, '') + ' limit' : ''}.` : `${title} ahead${sp ? ', ' + String(sp).replace(/\D+$/, '') + ' limit' : ''}.`), 500);
+  }
 }, 1000);
+window.__mobCams = () => mobCams;
 
 // ============ voice search ============
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;

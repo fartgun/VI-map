@@ -1564,7 +1564,8 @@ function netText() {
   if (PC) return;
   const nav = $('nav'), nb = $('netBanner'), r = !nav.hidden && nav.offsetParent && nav.getBoundingClientRect();
   nb.style.top = net.off && r?.height ? Math.round(r.bottom + 8) + 'px' : '';
-  $('toast').style.top = net.off ? Math.round(nb.getBoundingClientRect().bottom + 8) + 'px' : '';
+  const below = net.off ? Math.round(nb.getBoundingClientRect().bottom + 8) + 'px' : '';
+  for (const id of ['toast', 'camAlert']) if ($(id)) $(id).style.top = below;   // camera alerts never hide under the banner
 }
 function setOffline(off) {
   if (net.off === off) return;
