@@ -449,11 +449,12 @@ function renderBlips() {
     const me = document.createElement('div'); me.style.cssText = 'width:16px;height:16px'; me.innerHTML = blipSvg(b.type, b.color);
     blipMarkers.push(new maplibregl.Marker({ element: me }).setLngLat(b.ll).addTo(mini));
   });
+  const stOf = b => { const st = window.viPlace?.status(b); return b.place?.gone ? '<small class="bst-t gone">Gone</small>' : st ? `<small class="bst-t ${st.open ? 'open' : 'shut'}">${st.open ? 'Open' : 'Closed'}</small>` : ''; };
   $('blipList').innerHTML = S.blips.length ? S.blips.map((b, i) =>
-    `<li data-i="${i}"><span class="bl">${blipSvg(b.type, b.color)}</span><span>${esc(b.name)}</span>` +
+    `<li data-i="${i}"><span class="bl">${blipSvg(b.type, b.color)}</span><span>${esc(b.name)}</span>${stOf(b)}` +
     `<button data-go="${i}" title="Route here">GO</button><button data-edit="${i}" title="Edit">EDIT</button></li>`).join('')
     : '<li class="empty">No blips yet.</li>';
-  markDestBlips();
+  markDestBlips(); window.viBlipsDrawn?.();
 }
 $('blipList').addEventListener('click', e => {
   const go = e.target.closest('[data-go]'), ed = e.target.closest('[data-edit]'), li = e.target.closest('li[data-i]');
@@ -760,7 +761,9 @@ function photonRow(f, houseNo) {
   // UK house numbers are often unmapped: keep the number they typed, aim at the road
   if (houseNo && p.type === 'street' && !p.housenumber) { name = `${houseNo} ${name}`; note = 'number not mapped, goes to the road'; }
   const sub = [p.street !== name ? p.street : '', p.city || p.county, p.country].filter(Boolean).filter(v => v !== name).join(', ');
-  return { name, sub: note ? `${sub} · ${note}` : sub, ll: f.geometry.coordinates };
+  const osm = { N: 'node', W: 'way', R: 'relation' }[p.osm_type];
+  return { name, sub: note ? `${sub} · ${note}` : sub, ll: f.geometry.coordinates, osm: osm && p.osm_id ? osm + '/' + p.osm_id : undefined,
+    cat: p.osm_key && !['place', 'highway', 'building', 'boundary'].includes(p.osm_key) ? String(p.osm_value || '').replace(/_/g, ' ') : undefined };
 }
 // named houses ("Rose Cottage", "Bryn Haul LL19 8XX"): Google often misses these, but OpenStreetMap has many as addr:housename
 const PC_ANY = /\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/i;
@@ -872,7 +875,7 @@ function pickResult(i) {
   hideResults(); $('search').value = r.name; $('search').blur();
   if (r.kind === 'mine') { setDest(r.ll, r.name); return; }
   remember(r.name, r.ll);
-  if (window.viPlace) window.viPlace.open({ name: r.name, sub: r.sub, ll: r.ll, kind: r.kind || 'search' });
+  if (window.viPlace) window.viPlace.open({ name: r.name, sub: r.sub, ll: r.ll, kind: r.kind || 'search', osm: r.osm, cat: r.cat });
   else setDest(r.ll, r.name);
 }
 function hideResults(keepChip) { $('results').classList.remove('show'); if (!keepChip) document.querySelectorAll('#chips button.on').forEach(b => b.classList.remove('on')); }
@@ -1652,12 +1655,12 @@ document.addEventListener('keydown', e => {
 // what did they press on? a blip, the waypoint, or a place within ~30px; otherwise look up the address
 function nearThing(pt) {
   let best = null, bd = 30;
-  const take = (ll, name, blip) => { const q = map.project(ll), d = Math.hypot(q.x - pt.x, q.y - pt.y); if (d < bd) { bd = d; best = { ll, name, blip }; } };
+  const take = (ll, name, blip, poi) => { const q = map.project(ll), d = Math.hypot(q.x - pt.x, q.y - pt.y); if (d < bd) { bd = d; best = { ll, name, blip, poi }; } };
   for (const b of S.blips) take(b.ll, b.name, b);
   if (S.dest) take(S.dest.ll, S.dest.name);
   if (!best) {
     let fs = []; try { fs = map.queryRenderedFeatures([[pt.x - 30, pt.y - 30], [pt.x + 30, pt.y + 30]], { layers: ['poi-15', 'poi-16', 'poi-17'].filter(l => map.getLayer(l)) }); } catch {}
-    for (const f of fs) if (f.geometry.type === 'Point' && f.properties.name) take(f.geometry.coordinates, f.properties.name);
+    for (const f of fs) if (f.geometry.type === 'Point' && f.properties.name) take(f.geometry.coordinates, f.properties.name, null, { ...f.properties, _fid: f.id });
   }
   return best;
 }
@@ -1672,7 +1675,8 @@ async function addressAt(ll) {
   } catch { return null; }
 }
 function showCtx(pt, ll, blip) {
-  if (!blip) { const n = nearThing(pt); if (n) { ll = n.ll; blip = n.blip || null; S.ctxName = n.name; } else S.ctxName = null; }
+  S.ctxPoi = null;
+  if (!blip) { const n = nearThing(pt); if (n) { ll = n.ll; blip = n.blip || null; S.ctxName = n.name; S.ctxPoi = n.poi || null; } else S.ctxName = null; }
   else S.ctxName = blip.name;
   S.ctxLngLat = ll; S.ctxBlip = blip || null;
   const c = $('ctx');
@@ -1699,11 +1703,15 @@ $('ctx').addEventListener('click', e => {
   hideCtx();
   if (a === 'wp') { const ll = S.ctxLngLat, nm = S.ctxName; setDest(ll, nm || 'Dropped pin'); if (!nm) addressAt(ll).then(x => { if (x && S.dest && S.dest.ll === ll) { S.dest.name = x; renderWp(); if (PC) renderDirections(); } }); }
   if (a === 'from') { const ll = S.ctxLngLat, nm = S.ctxName; setFrom(ll, nm || 'Dropped pin'); if (!nm) addressAt(ll).then(x => { if (x && S.from && S.from.ll === ll) { S.from.name = x; renderDirections(); } }); }
-  if (a === 'blip') openDialog(S.ctxBlip, S.ctxLngLat);
+  if (a === 'blip') {
+    if (S.ctxBlip || !S.ctxPoi || !window.viPlace) { openDialog(S.ctxBlip, S.ctxLngLat); return; }
+    const p = { name: S.ctxName, ll: S.ctxLngLat, kind: 'poi', props: S.ctxPoi, sub: (S.ctxPoi.subclass || S.ctxPoi.class || '').replace(/_/g, ' ') };
+    openDialog(null, S.ctxLngLat, { name: S.ctxName.slice(0, 40), type: window.viPlace.typeFor(p), place: window.viPlace.linkFor(p) });
+  }
 });
 
 // ---------- blip dialog ----------
-let dlgType = 'star', dlgColour = null;
+let dlgType = 'star', dlgColour = null, dlgPlace = null;
 function paintBlipChooser() {
   $('blipTypes').innerHTML = Object.entries(BLIP_TYPES).map(([k, v]) =>
     `<button type="button" data-t="${k}">${blipSvg(k, dlgColour)}${esc(v.label)}</button>`).join('');
@@ -1725,9 +1733,16 @@ function openDialog(blip, ll, preset) {
   $('dlgTitle').textContent = blip ? 'Edit blip' : 'New blip';
   $('blipName').value = S.editing.name;
   $('blipDel').hidden = !blip;
+  dlgPlace = S.editing.place || preset?.place || null; paintLink();
   paintBlipChooser(); $('dlgBack').hidden = false;
   setTimeout(() => $('blipName').focus(), 50);
 }
+// a blip on a business stays linked to it (with a saved copy in case it changes or goes); Unlink makes it a plain blip
+function paintLink() {
+  const el = $('blipLink'); el.hidden = !dlgPlace;
+  if (dlgPlace) el.querySelector('span').innerHTML = `Linked to <b>${esc(dlgPlace.name)}</b>${dlgPlace.cat ? ` <small>${esc(dlgPlace.cat)}</small>` : ''}`;
+}
+$('blipUnlink').onclick = () => { dlgPlace = null; paintLink(); };
 function closeDialog() { $('dlgBack').hidden = true; S.editing = null; }
 $('blipCancel').onclick = closeDialog;
 $('dlgBack').addEventListener('click', e => { if (e.target.id === 'dlgBack') closeDialog(); });
@@ -1737,8 +1752,10 @@ $('dlg').addEventListener('submit', e => {
   const name = $('blipName').value.trim(); if (!name) return;
   const b = S.editing; b.name = name; b.type = dlgType;
   if (dlgColour) b.color = dlgColour; else delete b.color;
+  if (dlgPlace) b.place = dlgPlace; else delete b.place;
   if (!S.blips.includes(b)) S.blips.push(b);
-  saveBlips(); closeDialog(); toast('Blip saved');
+  saveBlips(); closeDialog(); toast(b.place ? 'Place saved' : 'Blip saved');
+  window.viPlace?.linked(b);
 });
 
 // ---------- go ----------

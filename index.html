@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=61" rel="stylesheet">
+<link href="style.css?v=62" rel="stylesheet">
 </head>
 <body class="drive" data-ui="uk">
 <div id="map"></div>
@@ -118,6 +118,7 @@
   <form id="dlg">
     <h2 id="dlgTitle">New blip</h2>
     <input id="blipName" maxlength="40" placeholder="Name" required>
+    <div id="blipLink" hidden><svg viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 011 1v17l-7-4-7 4V4a1 1 0 011-1z" fill="currentColor"/></svg><span></span><button type="button" id="blipUnlink" class="ghost">Unlink</button></div>
     <div id="blipTypes"></div>
     <small class="dlgLabel">Colour</small>
     <div id="blipColours"></div>
@@ -137,10 +138,10 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/pmtiles@3.2.1/dist/pmtiles.js"></script>
-<script src="mapstyle.js?v=61"></script>
-<script src="app.js?v=61"></script>
-<script src="gta.js?v=61"></script>
-<script src="places.js?v=61"></script>
-<script src="voice.js?v=61"></script>
+<script src="mapstyle.js?v=62"></script>
+<script src="app.js?v=62"></script>
+<script src="gta.js?v=62"></script>
+<script src="places.js?v=62"></script>
+<script src="voice.js?v=62"></script>
 </body>
 </html>

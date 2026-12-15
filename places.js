@@ -111,6 +111,7 @@ async function overpass(q, signal) {
   return null;
 }
 const detailCache = new Map();
+const llOf = el => el.center ? [el.center.lon, el.center.lat] : el.lat != null ? [el.lon, el.lat] : null;
 let nomLast = 0;
 async function nominatimTags(p, signal) {
   const wait = nomLast + 1100 - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
@@ -128,6 +129,7 @@ async function nominatimTags(p, signal) {
   if (a.postcode) t['addr:postcode'] = a.postcode;
   t[x.category] = x.type;
   t._osm = x.osm_type + '/' + x.osm_id;
+  t._ll = [+x.lon, +x.lat];
   return t;
 }
 // quick Overpass lookup for a place card: ask the server that worked last time, and if it hasn't answered
@@ -155,7 +157,7 @@ async function overpassTags(p, signal) {
   const els = (j.elements || []).filter(e => e.tags);
   const el = els.find(e => e.tags.opening_hours) || els.sort((a, b) => Object.keys(b.tags).length - Object.keys(a.tags).length)[0];
   if (!el) return null;
-  return { ...el.tags, _osm: el.type + '/' + el.id };
+  return { ...el.tags, _osm: el.type + '/' + el.id, _ll: llOf(el) };
 }
 // returns tags, null (looked, nothing found) or undefined (couldn't look: every source failed)
 async function placeTags(p, signal) {
@@ -195,6 +197,7 @@ const sheet = document.createElement('section');
 sheet.id = 'placeSheet'; sheet.hidden = true;
 sheet.innerHTML = `<div class="grab"></div>
   <div class="ps-head"><div><h2 id="psName"></h2><small id="psType"></small></div><button class="ps-x" id="psClose" aria-label="Close">${svg(IC.x)}</button></div>
+  <p id="psLink" class="ps-link" hidden></p>
   <div class="ps-stats"><div class="ps-stat" id="psHours" hidden></div><div class="ps-stat" id="psDist" hidden></div></div>
   <div id="psPhotos" class="ps-photos" hidden></div>
   <div id="psWeek" class="ps-week" hidden><button id="psWeekBtn"><i></i><b></b><span></span><em>${svg('M7 10l5 5 5-5z')}</em></button><ol></ol></div>
@@ -211,6 +214,7 @@ sheet.innerHTML = `<div class="grab"></div>
 document.body.appendChild(sheet);
 let cur = null, detAbort = null, pin = null;
 
+const clearCard = () => ['psHours', 'psPhotos', 'psWeek', 'psContact', 'psTags', 'psCall'].forEach(id => $(id).hidden = true);
 function distText(ll) {
   const from = S.pos || (PC ? null : null);
   return from ? V.fmtDist(V.haversine(from, ll)) : null;
@@ -218,6 +222,8 @@ function distText(ll) {
 function open(p) {
   if (!p || !p.ll) return;
   closeDetails(); V.hideResults(true); endSearch();
+  if (p.kind === 'blip' && !p.blip) p.blip = S.blips.find(b => V.haversine(b.ll, p.ll) < 4) || null;
+  if (p.blip?.place) p.sub = p.blip.place.cat ? cap(p.blip.place.cat) : p.sub;
   cur = p;
   document.body.classList.add('placeOpen');
   $('psName').textContent = p.name || 'Dropped pin';
@@ -226,8 +232,8 @@ function open(p) {
   $('psStop').hidden = !S.dest || S.addingStop;
   const d = distText(p.ll);
   $('psDist').hidden = !d; if (d) $('psDist').innerHTML = `<b>${esc(d)}</b><small>Distance</small>`;
-  ['psHours', 'psPhotos', 'psWeek', 'psContact', 'psTags', 'psCall'].forEach(id => $(id).hidden = true);
-  $('psWeek').classList.remove('open'); $('psSrc').textContent = '';
+  clearCard();
+  $('psWeek').classList.remove('open'); $('psSrc').textContent = ''; $('psLink').hidden = true;
   const isBlip = !!p.blip;
   $('psSave').innerHTML = svg(isBlip ? IC.saved : IC.save); $('psSave').title = isBlip ? 'Edit blip' : 'Save as a blip';
   $('psSave').classList.toggle('on', isBlip);
@@ -239,15 +245,17 @@ function open(p) {
   showPin(p.ll);
   // extra details from OSM, when it's a real named place
   detAbort?.abort(); detAbort = new AbortController();
-  if (p.kind !== 'blip' && p.name && !/^(Waypoint|Dropped pin|Unmarked location)$/.test(p.name)) loadDetails(p, detAbort.signal);
+  if (p.blip?.place) loadSaved(p, detAbort.signal);
+  else if (p.kind !== 'blip' && p.name && !/^(Waypoint|Dropped pin|Unmarked location)$/.test(p.name)) loadDetails(p, detAbort.signal);
 }
+const cap = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
 // ---- details: one shape, whichever source it came from ----
 // { status: {open, text} | null, week: [[day, text]] | null, phone, website, address, photos: [{src, credit}], chips: [], type, source, editUrl }
 function fromOsm(p, t) {
   const d = { photos: [], chips: [], source: 'OpenStreetMap' };
   d.status = hoursStatus(t.opening_hours);
   const w = parseHours(t.opening_hours);
-  if (w) d.week = DAY_LONG.map((n, i) => [n, w[i].length ? w[i].map(([a, b]) => hhmm(a) + '–' + hhmm(b)).join(', ') : 'Closed']);
+  if (w) d.week = DAY_LONG.map((n, i) => [n, w[i].length ? w[i].map(([a, b]) => b - a >= 1440 ? 'Open 24 hours' : hhmm(a) + '–' + hhmm(b)).join(', ') : 'Closed']);
   else if (t.opening_hours) d.raw = t.opening_hours;
   d.phone = (t.phone || t['contact:phone'] || '').split(';')[0].trim() || null;
   const web = t.website || t['contact:website']; d.website = web && /^https?:\/\//.test(web) ? web : null;
@@ -267,6 +275,7 @@ function fromOsm(p, t) {
 }
 const DAY_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 function render(p, d) {
+  p._det = d;
   if (d.type && !p.sub) $('psType').textContent = d.type;
   if (d.status) { $('psHours').innerHTML = `<b class="${d.status.open ? 'open' : 'shut'}">${d.status.open ? 'Open' : 'Closed'}</b><small>${esc(d.status.text)}</small>`; $('psHours').hidden = false; }
   else { $('psHours').innerHTML = `<b>Hours</b><small>${d.raw ? esc(d.raw.slice(0, 30)) : 'Not listed'}</small>`; $('psHours').hidden = false; }
@@ -296,7 +305,7 @@ function render(p, d) {
   let html = (d.chips || []).map(c => `<span>${esc(c)}</span>`).join('');
   if (d.hygiene) html += `<a href="${d.hygiene}" target="_blank" rel="noopener">Food hygiene rating ↗</a>`;
   if (html) { $('psTags').innerHTML = html; $('psTags').hidden = false; }
-  $('psSrc').innerHTML = d.source === 'Google'
+  $('psSrc').innerHTML = d.saved ? `Your saved copy from ${esc(d.saved)}` : d.source === 'Google'
     ? `<span class="glogo">Google</span> Details and photos from Google Maps`
     : `Details from OpenStreetMap · <a href="${d.editUrl}" target="_blank" rel="noopener">Missing info? Add it</a>`;
 }
@@ -339,12 +348,32 @@ async function googleDetails(p, signal) {
   const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
     method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': cfg.key,
-      'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.websiteUri,places.regularOpeningHours,places.currentOpeningHours,places.photos,places.location,places.primaryTypeDisplayName' },
+      'X-Goog-FieldMask': G_FIELDS.map(f => 'places.' + f).join() },
     body: JSON.stringify({ textQuery: p.name, maxResultCount: 1, locationBias: { circle: { center: { latitude: p.ll[1], longitude: p.ll[0] }, radius: 250 } } })
   });
   if (!r.ok) { if (r.status === 403 || r.status === 400) V.toast('Google key problem: check it in the menu'); return null; }
   const pl = (await r.json()).places?.[0]; if (!pl) { gCache.set(k, null); return null; }
   if (pl.location && V.haversine(p.ll, [pl.location.longitude, pl.location.latitude]) > 300) { gCache.set(k, null); return null; }
+  const d = gDetails(pl, cfg);
+  gCache.set(k, d);
+  return d;
+}
+const G_FIELDS = ['id', 'displayName', 'formattedAddress', 'nationalPhoneNumber', 'websiteUri', 'regularOpeningHours', 'currentOpeningHours', 'photos', 'location', 'primaryTypeDisplayName', 'businessStatus'];
+// Google's opening periods (0 = Sunday) as an OSM opening_hours string, so saved places can work out open/closed offline
+function gHours(periods) {
+  if (!Array.isArray(periods) || !periods.length) return null;
+  if (periods.length === 1 && periods[0].open && !periods[0].close) return '24/7';
+  const tm = o => String(o.hour || 0).padStart(2, '0') + ':' + String(o.minute || 0).padStart(2, '0');
+  const days = Array.from({ length: 7 }, () => []);
+  for (const pr of periods) {
+    if (!pr.open || !pr.close) continue;
+    const d = (pr.open.day + 6) % 7; let e = tm(pr.close);
+    if (pr.close.day !== pr.open.day && e === '00:00') e = '24:00';
+    days[d].push(tm(pr.open) + '-' + e);
+  }
+  return DAYS.map((n, i) => n + ' ' + (days[i].length ? days[i].join(',') : 'off')).join('; ');
+}
+function gDetails(pl, cfg) {
   const d = { photos: [], chips: [], source: 'Google', phone: pl.nationalPhoneNumber || null, website: pl.websiteUri || null, address: pl.formattedAddress || null,
     type: pl.primaryTypeDisplayName?.text || '' };
   const cur0 = pl.currentOpeningHours;
@@ -356,10 +385,155 @@ async function googleDetails(p, signal) {
   const ph = pl.photos?.[0];
   if (ph) d.photos = [{ src: `https://places.googleapis.com/v1/${ph.name}/media?maxWidthPx=800&key=${encodeURIComponent(cfg.key)}`,
     credit: (ph.authorAttributions || []).map(a => `<a href="${esc(a.uri)}" target="_blank" rel="noopener">${esc(a.displayName)}</a>`).join(', ') }];
-  gCache.set(k, d);
+  d.gid = pl.id || null; d.hours = gHours(pl.regularOpeningHours?.periods);
+  d.name = pl.displayName?.text || null; d.gone = pl.businessStatus === 'CLOSED_PERMANENTLY';
+  if (pl.location) d.ll = [pl.location.longitude, pl.location.latitude];
   return d;
 }
+// a saved place we already know the Google id of: one cheap lookup, no searching
+async function googleById(gid, signal) {
+  const cfg = gCfg(); if (!cfg.key || !gid) return null;
+  const u = gUsage(); if (u.n >= (cfg.daily || 30)) return null;
+  u.n++; store.set('vimap.google.use', u);
+  const r = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(gid)}`, { signal, headers: { 'X-Goog-Api-Key': cfg.key, 'X-Goog-FieldMask': G_FIELDS.join() } });
+  if (r.status === 404) return { gone: true };
+  if (!r.ok) return null;
+  return gDetails(await r.json(), cfg);
+}
 window.viGoogle = { cfg: gCfg, set: c => store.set(LS_G, { ...gCfg(), ...c }), usage: gUsage };
+
+// ============ saved places: a blip dropped on a business stays linked to it ============
+// blip.place = { osm: 'node/123', gid: Google place id, name, ll, cat, at: when saved, seen: last checked,
+//   tags: saved copy of its OSM tags, g: saved copy of its Google details, hours: opening_hours (OSM format), gone: when it left the map }
+// The saved copy is the backup: if the business is deleted or edited on the map, the blip still shows what you saved.
+const KEEP = /^(name|brand|opening_hours|phone|contact:phone|website|contact:website|addr:.+|amenity|shop|tourism|leisure|craft|office|healthcare|cuisine|takeaway|delivery|drive_through|wheelchair|indoor_seating|outdoor_seating|fhrs:id|wikidata|wikimedia_commons)$/;
+const keepTags = t => { const o = {}; for (const k in t || {}) if (KEEP.test(k) && typeof t[k] === 'string') o[k] = t[k].slice(0, 300); return o; };
+const OSM_T = { 1: 'node', 2: 'way', 3: 'relation' };
+// map tiles number their places osm_id * 10 + type; only a hint, checked against the name before it's trusted
+const fidOsm = id => Number.isSafeInteger(id) && id > 10 && OSM_T[id % 10] ? OSM_T[id % 10] + '/' + Math.floor(id / 10) : null;
+const squash = x => (x || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
+const sameName = (a, b) => { const x = squash(a), y = squash(b); return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 4 && (x.includes(y) || y.includes(x)))); };
+const savedOn = pl => new Date(pl.at || Date.now()).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+function linkFor(p) {
+  if (!p?.ll || !p.name || ['blip', 'waypoint', 'mine', 'recent'].includes(p.kind) || /^(Waypoint|Dropped pin|Unmarked location|Near )/.test(p.name)) return null;
+  const d = p._det, t = d?._tags;
+  const pl = { name: p.name, ll: p.ll.slice(), cat: (d?.type || (p.kind === 'poi' ? p.sub : p.cat) || '').toLowerCase() };
+  if (t) { pl.tags = keepTags(t); if (t._osm) pl.osm = t._osm; if (t.opening_hours) pl.hours = t.opening_hours; }
+  if (d?.source === 'Google') { pl.gid = d.gid || undefined; pl.g = { phone: d.phone, website: d.website, address: d.address, type: d.type, week: d.week }; if (d.hours) pl.hours = d.hours; }
+  if (!pl.osm && p.osm) pl.osm = p.osm;
+  if (!pl.osm && p.props) { const o = fidOsm(p.props._fid); if (o) { pl.osm = o; pl.guess = 1; } }
+  if (!pl.osm && !pl.gid && !t && p.kind !== 'poi') return null;   // a plain address or pin: an ordinary blip
+  pl.at = Date.now();
+  return pl;
+}
+// pick a blip icon that suits the place
+const TYPE_BY = [[/parking/, 'parking'], [/fuel|charging/, 'fuel'], [/restaurant|fast.?food|food|takeaway|pizza|chip|burger|kebab/, 'food'], [/cafe|coffee/, 'coffee'],
+  [/\bbar\b|\bpub\b|beer|biergarten|nightclub/, 'bar'], [/fitness|gym|sports.?centre|swimming/, 'gym'], [/school|college|university|kindergarten/, 'school'],
+  [/hospital|doctor|clinic|pharmacy|chemist|dentist/, 'health'], [/bank|atm/, 'bank'], [/beach/, 'beach'], [/\bvet|pet/, 'pet'], [/cinema|theatre|music/, 'music'],
+  [/airport|aerodrome/, 'airport'], [/car.?(repair|wash|dealer|rental)|garage|\bcar\b/, 'car'], [/\bpark\b|garden|nature/, 'park'],
+  [/shop|supermarket|grocery|convenience|mall|clothes|retail|store|bakery|butcher/, 'shop']];
+function typeFor(p) {
+  const t = p._det?._tags || {}, pr = p.props || {};
+  const s = [pr.class, pr.subclass, t.amenity, t.shop && 'shop ' + t.shop, t.leisure, t.tourism, p.cat, p._det?.type, p.kind === 'poi' && p.sub].filter(Boolean).join(' ').toLowerCase().replace(/_/g, ' ');
+  for (const [re, k] of TYPE_BY) if (re.test(s)) return k;
+  return 'star';
+}
+// look the place up by its OSM id: tags, null (deleted or no longer a named place) or undefined (couldn't ask)
+async function osmById(osm, signal) {
+  const [type, id] = (osm || '').split('/');
+  if (!/^(node|way|relation)$/.test(type) || !/^\d+$/.test(id || '')) return null;
+  const j = await overpassFast(`[out:json][timeout:10];${type}(${id});out tags center;`, signal);
+  if (!j) return undefined;
+  const el = (j.elements || [])[0];
+  if (!el?.tags?.name) return null;
+  return { ...el.tags, _osm: osm, _ll: llOf(el) };
+}
+// check a saved place against the live map. Updates b.place (and moves the blip if the business moved a little).
+// state: ok | renamed | gone | off (couldn't check) | lost (never linked, and nothing found by name)
+async function livePlace(b, signal) {
+  const pl = b.place, was = pl.name;
+  let d = null, state = 'ok', at = null;
+  if (pl.gid && gCfg().key) {
+    const g = await googleById(pl.gid, signal).catch(e => { if (e.name === 'AbortError') throw e; return null; });
+    if (g?.gone) state = 'gone';
+    else if (g) { d = g; pl.g = { phone: g.phone, website: g.website, address: g.address, type: g.type, week: g.week }; if (g.hours) pl.hours = g.hours; if (g.name) pl.name = g.name; at = g.ll; }
+  }
+  if (!d && state !== 'gone') {
+    let t = pl.osm ? await osmById(pl.osm, signal) : null;
+    if (t && pl.guess && !sameName(t.name, pl.name)) t = null;   // the tile's id didn't point at this place
+    if (t === undefined) return { state: 'off' };
+    if (!t) {   // gone, or never linked: it may have been mapped again, so look for it by name where it was
+      const f = await placeTags({ name: pl.name, ll: pl.ll }, signal);
+      if (f === undefined) return { state: 'off' };
+      if (f && (!f.name || sameName(f.name, pl.name))) t = f;
+      else if (pl.osm && !pl.guess) state = 'gone';
+      else { delete pl.osm; delete pl.guess; pl.seen = Date.now(); V.saveBlips(); return { state: 'lost' }; }
+    }
+    if (t) {
+      pl.osm = t._osm || pl.osm; delete pl.guess;
+      pl.tags = keepTags(t); if (!pl.g) pl.hours = t.opening_hours || null;
+      if (t.name && !sameName(t.name, pl.name)) { state = 'renamed'; pl.name = t.name; }
+      at = t._ll; d = fromOsm({ ll: b.ll }, t);
+    }
+  }
+  let moved = false;
+  if (at && state !== 'gone') {
+    const m = V.haversine(at, b.ll);
+    if (m > 25 && m < 1000) { b.ll = at.slice(); pl.ll = at.slice(); moved = true; }
+  }
+  pl.seen = Date.now();
+  if (state === 'gone') pl.gone = pl.gone || Date.now(); else delete pl.gone;
+  V.saveBlips();
+  return { d, state, was, moved };
+}
+// what we saved, in the card's shape
+function savedDetails(p, pl) {
+  const d = pl.g ? { photos: [], chips: [], source: 'Google', ...pl.g } : fromOsm(p, { ...(pl.tags || {}), _osm: pl.osm && !pl.guess ? pl.osm : undefined });
+  if (pl.hours) {
+    d.status = hoursStatus(pl.hours);
+    const w = parseHours(pl.hours);
+    if (!d.week && w) d.week = DAY_LONG.map((n, i) => [n, w[i].length ? w[i].map(([a, b]) => b - a >= 1440 ? 'Open 24 hours' : hhmm(a) + '–' + hhmm(b)).join(', ') : 'Closed']);
+  }
+  return d;
+}
+const WARN_IC = 'M12 2l10 18H2zm-1 7v5h2V9zm0 7v2h2v-2z';
+function linkNote(html, kind) { const n = $('psLink'); n.className = 'ps-link ' + (kind || ''); n.innerHTML = svg(kind === 'warn' ? WARN_IC : IC.saved) + `<span>${html}</span>`; n.hidden = false; }
+async function loadSaved(p, signal) {
+  const b = p.blip, pl = b.place, src = pl.gid && gCfg().key ? 'Google Maps' : 'OpenStreetMap';
+  const showSaved = () => { clearCard(); const d = savedDetails(p, pl); d.saved = savedOn(pl); render(p, d); };
+  showSaved();
+  linkNote('Saved place. Checking for changes…', 'wait');
+  let r;
+  try { r = await livePlace(b, signal); } catch (e) { if (e.name === 'AbortError') return; r = { state: 'off' }; }
+  if (cur !== p) return;
+  if (r.state === 'off') { linkNote(`Couldn't check for changes right now. Showing what you saved on ${esc(savedOn(pl))}.`, 'warn'); return; }
+  if (r.state === 'gone') { showSaved(); linkNote(`This place has gone from the map. Showing what you saved on ${esc(savedOn(pl))}.`, 'warn'); return; }
+  if (r.state === 'lost') { linkNote(`Couldn't find this place on the map. Showing what you saved on ${esc(savedOn(pl))}.`, 'warn'); return; }
+  clearCard(); render(p, r.d); p._det = r.d;
+  if (r.moved) showPin(b.ll);
+  if (r.state === 'renamed') linkNote(`Now called <b>${esc(pl.name)}</b> on the map (was ${esc(r.was)}).`, 'warn');
+  else linkNote(`Saved place, linked to ${src}.${r.moved ? ' Moved to where it is on the map now.' : ''}`);
+  if (r.d?.source !== 'Google' && pl.tags) { const ph = await photoFor(pl.tags, signal).catch(() => null); if (cur === p && ph) { r.d.photos = [{ src: ph, credit: 'Wikimedia Commons' }]; render(p, r.d); } }
+}
+// a new blip linked to a place: fill in its id and saved copy in the background
+function linked(b) {
+  const pl = b?.place; if (!pl || pl.tags || pl.g) return;   // already has its saved copy from the card
+  livePlace(b).catch(() => {});
+}
+// open / closed badge on linked blips, worked out on the phone from the saved hours (no network)
+const blipStatus = b => b?.place && !b.place.gone ? hoursStatus(b.place.hours) : null;
+function paintBlipStatus() {
+  document.querySelectorAll('#map .blip').forEach(el => {
+    const b = el._blip, st = blipStatus(b), gone = !!b?.place?.gone;
+    let i = el.querySelector('.bst');
+    if (!st && !gone) { i?.remove(); return; }
+    if (!i) { i = document.createElement('i'); el.appendChild(i); }
+    i.className = 'bst ' + (gone ? 'gone' : st.open ? 'open' : 'shut');
+    el.title = b.name + (gone ? ' (gone from the map)' : ` (${st.open ? 'Open' : 'Closed'}, ${st.text})`);
+  });
+}
+window.viBlipsDrawn = paintBlipStatus;
+setInterval(paintBlipStatus, 60000);
 function close() {
   if (!cur && sheet.hidden) return;
   cur = null; detAbort?.abort();
@@ -391,7 +565,9 @@ $('psGo').onclick = () => {
 $('psCall').onclick = () => { location.href = 'tel:' + $('psCall').dataset.tel.replace(/\s/g, ''); };
 $('psSave').onclick = () => {
   const p = cur; if (!p) return;
-  if (p.blip) V.openDialog(p.blip); else V.openDialog(null, p.ll, { name: (p.name || '').slice(0, 40) });
+  if (p.blip) { V.openDialog(p.blip); return; }
+  const place = linkFor(p);   // dropped on a business or map feature: keep a link to it, plus a copy of its details
+  V.openDialog(null, p.ll, { name: (p.name || '').slice(0, 40), type: place ? typeFor(p) : undefined, place });
 };
 $('psShare').onclick = async () => {
   const p = cur; if (!p) return;
@@ -409,7 +585,8 @@ $('psShare').onclick = async () => {
     if (dy > 80) close();
   });
 })();
-window.viPlace = { open, close, isOpen: () => !!cur };
+window.viPlace = { open, close, isOpen: () => !!cur, linkFor, typeFor, linked, status: blipStatus, live: livePlace };
+paintBlipStatus();
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); closeDetails(); } });
 
 // ============ globe (style) + layers (Map Details) buttons ============
@@ -801,7 +978,11 @@ home.addEventListener('click', async e => {
   if (!h) return;
   const k = h.dataset.h;
   if (k === 'saved') {
-    const list = S.blips.map(b => ({ name: b.name, sub: V.BLIP_TYPES[b.type]?.label || 'Your blip', ll: b.ll, kind: 'blip' }));
+    const list = S.blips.map(b => {
+      const st = blipStatus(b), pl = b.place;
+      const sub = pl ? [pl.cat ? cap(pl.cat) : '', pl.gone ? 'Gone from the map' : st ? (st.open ? 'Open' : 'Closed') + ' · ' + st.text : ''].filter(Boolean).join(' · ') : '';
+      return { name: b.name, sub: sub || V.BLIP_TYPES[b.type]?.label || 'Your blip', ll: b.ll, kind: 'blip' };
+    });
     if (!list.length) { V.toast('No saved blips yet. Tap a place, then the bookmark.'); return; }
     V.setResults(list); document.body.classList.add('typing'); V.paintResults(); return;
   }

@@ -117,7 +117,7 @@ function findTarget(pt) {
   if (!best || best.kind === 'poi') {
     const box = [[pt.x - SNAP_PX, pt.y - SNAP_PX], [pt.x + SNAP_PX, pt.y + SNAP_PX]];
     let fs = []; try { fs = map.queryRenderedFeatures(box, { layers: POI_LAYERS.filter(l => map.getLayer(l)) }); } catch {}
-    for (const f of fs) if (f.geometry.type === 'Point') consider(f.geometry.coordinates, 'poi', f.properties.name, pretty(f.properties.class, f.properties.subclass), f.properties);
+    for (const f of fs) if (f.geometry.type === 'Point') consider(f.geometry.coordinates, 'poi', f.properties.name, pretty(f.properties.class, f.properties.subclass), { ...f.properties, _fid: f.id });
   }
   return best;
 }
@@ -189,7 +189,13 @@ $('scWp').addEventListener('click', () => {
   V.setDest(t ? t.ll : c, t ? t.name : 'Waypoint');
 });
 $('selCard').querySelector('.sc-t').addEventListener('click', () => { if (target && target.kind !== 'waypoint') { window.viFx('select'); openT(target); } });
-$('scBlip').addEventListener('click', () => { window.viFx('select'); const t = target; V.openDialog(null, t ? t.ll : map.getCenter().toArray()); });
+$('scBlip').addEventListener('click', () => {
+  window.viFx('select'); const t = target;
+  if (t?.kind === 'poi' && t.name && window.viPlace) {   // on a business: the blip stays linked to it
+    const p = { name: t.name, sub: t.sub, ll: t.ll, kind: 'poi', props: t.data };
+    V.openDialog(null, t.ll, { name: t.name.slice(0, 40), type: window.viPlace.typeFor(p), place: window.viPlace.linkFor(p) });
+  } else V.openDialog(null, t ? t.ll : map.getCenter().toArray());
+});
 if (!PC) {
   // tapping a place glides it under the cursor
   map.on('click', e => {

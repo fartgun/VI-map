@@ -171,6 +171,75 @@ async function runCase(browser, origin, dev, style) {
   return { name, problems, hosts: [...seen] };
 }
 
+// Saved places: a blip saved on a business keeps its OSM id plus a copy of its details, shows
+// open/closed on the map, and still works (from the saved copy) when the business is renamed or
+// deleted on the map. Mocked only.
+async function checkSavedPlaces(browser, origin) {
+  const problems = [];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London' });
+  await mockNetwork(ctx, origin, new Set());
+  await ctx.addInitScript(() => { try { localStorage.setItem('vimap.family.v1', '"standard"'); localStorage.setItem('vimap.view.v1', JSON.stringify({ c: [-3.4074, 53.3366], z: 16 })); } catch {} });
+  const ll = [-3.4074, 53.3366], cors = { 'access-control-allow-origin': '*' };
+  let mapState = 'live';   // live | renamed | deleted
+  await ctx.route(/nominatim\.openstreetmap\.org\/search/, route => {
+    const q = new URL(route.request().url()).searchParams.get('q');
+    if (q === 'Test Pizza' && mapState === 'live') return route.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify([
+      { lat: String(ll[1]), lon: String(ll[0]), osm_type: 'node', osm_id: 42, category: 'amenity', type: 'fast_food', address: { road: 'High Street' },
+        extratags: { opening_hours: 'Mo-Su 00:00-24:00', phone: '01745 000000' } }]) });
+    return route.fulfill({ contentType: 'application/json', headers: cors, body: '[]' });
+  });
+  await ctx.route(/overpass|kumi\.systems|private\.coffee|maps\.mail\.ru/, route => {
+    const url = decodeURIComponent(route.request().url());
+    const el = n => ({ type: 'node', id: 42, lat: ll[1], lon: ll[0], tags: { name: n, amenity: 'fast_food', opening_hours: 'Mo-Su 00:00-24:00', phone: '01745 000000' } });
+    let els = [];
+    if (/node\(42\)/.test(url)) els = mapState === 'deleted' ? [] : [el(mapState === 'renamed' ? 'Pizza Palace' : 'Test Pizza')];
+    else if (/Test Pizza/.test(url) && mapState === 'live') els = [el('Test Pizza')];
+    return route.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ elements: els }) });
+  });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
+  await page.goto(origin + '/index.html', { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.viPlace, null, { timeout: 20000 });
+  // save it from its place card
+  await page.evaluate(ll => window.viPlace.open({ name: 'Test Pizza', ll, kind: 'poi', sub: 'Fast food', props: { class: 'fast_food' } }), ll);
+  await page.waitForFunction(() => /Open/.test(document.getElementById('psHours').textContent), null, { timeout: 20000 }).catch(() => {});
+  await page.click('#psSave');
+  const dlg = await page.evaluate(() => ({ link: !document.getElementById('blipLink').hidden, linkText: document.getElementById('blipLink').textContent, type: document.querySelector('#blipTypes button.on')?.dataset.t }));
+  if (!dlg.link || !/Test Pizza/.test(dlg.linkText)) problems.push(`save dialog doesn't show the linked place (got "${dlg.linkText}")`);
+  if (dlg.type !== 'food') problems.push(`blip icon for a takeaway should be food (got ${dlg.type})`);
+  await page.click('#dlg button[type=submit]');
+  await page.waitForTimeout(300);
+  const saved = await page.evaluate(() => { const b = window.__vimap.S.blips[0]; return { b, bst: document.querySelector('#map .blip .bst')?.className || '', stored: localStorage.getItem('vimap.blips.v1') }; });
+  const pl = saved.b?.place;
+  if (!pl) problems.push('blip saved on a business has no place link');
+  else {
+    if (pl.osm !== 'node/42') problems.push(`place link has the wrong OSM id (${pl.osm})`);
+    if (!pl.tags?.opening_hours || !pl.tags?.phone) problems.push('place link has no saved copy of hours and phone');
+    if (!/node\/42/.test(saved.stored || '')) problems.push('place link not stored on the device');
+  }
+  if (!/open/.test(saved.bst)) problems.push(`linked blip has no open badge (got "${saved.bst}")`);
+  const openBlip = async () => {
+    await page.evaluate(() => window.viPlace.close());
+    await page.evaluate(() => { const b = window.__vimap.S.blips[0]; window.viPlace.open({ name: b.name, ll: b.ll, kind: 'blip', blip: b }); });
+    await page.waitForFunction(() => !/Checking/.test(document.getElementById('psLink').textContent), null, { timeout: 20000 }).catch(() => {});
+    return page.evaluate(() => ({ link: document.getElementById('psLink').textContent, hours: document.getElementById('psHours').textContent, contact: document.getElementById('psContact').textContent }));
+  };
+  let c = await openBlip();
+  if (!/linked to OpenStreetMap/.test(c.link)) problems.push(`live check should say linked (got "${c.link}")`);
+  mapState = 'renamed';
+  c = await openBlip();
+  if (!/Now called Pizza Palace/.test(c.link)) problems.push(`renamed business not noticed (got "${c.link}")`);
+  mapState = 'deleted';
+  c = await openBlip();
+  if (!/gone from the map/.test(c.link)) problems.push(`deleted business not noticed (got "${c.link}")`);
+  if (!/Open/.test(c.hours) || !/01745/.test(c.contact)) problems.push(`deleted business should still show the saved hours and phone (got "${c.hours}" / "${c.contact}")`);
+  await page.screenshot({ path: path.join(OUT, 'saved-place-gone.png') });
+  const gone = await page.evaluate(() => ({ g: !!window.__vimap.S.blips[0].place.gone, bst: document.querySelector('#map .blip .bst')?.className || '' }));
+  if (!gone.g || !/gone/.test(gone.bst)) problems.push('deleted business not marked gone on the blip');
+  await ctx.close();
+  return problems;
+}
+
 // Place cards must find opening hours even when Nominatim matches an object without them
 // or the first Overpass server is down, and must say "Couldn't check" (not "Not listed")
 // when nothing answers. Mocked only.
@@ -538,6 +607,9 @@ if (!LIVE) {
   let hp; try { hp = await checkHours(browser, origin); } catch (e) { hp = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(hp.length ? `FAIL  place hours\n      ${hp.join('\n      ')}` : 'ok    place hours (Overpass fallback, servers down)');
   failed += hp.length ? 1 : 0;
+  let sv; try { sv = await checkSavedPlaces(browser, origin); } catch (e) { sv = [`test crashed: ${e.message.split('\n')[0]}`]; }
+  console.log(sv.length ? `FAIL  saved places\n      ${sv.join('\n      ')}` : 'ok    saved places (blip linked to a business, saved copy kept when it is renamed or deleted)');
+  failed += sv.length ? 1 : 0;
   let mr; try { mr = await checkMainRoads(browser, origin); } catch (e) { mr = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(mr.length ? `FAIL  main roads\n      ${mr.join('\n      ')}` : 'ok    main roads (default route sticks to A/B roads)');
   failed += mr.length ? 1 : 0;

@@ -858,3 +858,33 @@ body[data-ui=px] .bub{background:#1b1f4a;color:#fff;border:2px solid #fff;box-sh
 body[data-ui=px] .bub .rf{background:#ffd23f;color:#1b1f4a;border-radius:2px}
 body[data-ui=px] .bubMark .tail{background:#ffd23f;width:10px;height:10px;left:-5px;bottom:4px;border-radius:0;box-shadow:0 0 0 2px #0c0e24}
 body[data-ui=px] .bub .ic.rb b{background:#1b1f4a;color:#fff;border-radius:2px;box-shadow:0 0 0 1px #fff}
+/* Saved places: blips linked to a business show open / closed, the card says if it changed or went, the dialog shows the link */
+.blip .bst{position:absolute;right:-1px;top:-1px;width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-sizing:border-box;background:#1e9e4a;box-shadow:0 1px 2px rgba(0,0,0,.35);pointer-events:none}
+.blip .bst.shut{background:#d93025}.blip .bst.gone{background:#9aa0a6}
+body[data-ui=gta] .blip .bst{width:13px;height:13px;border-radius:4px;border-color:#111;background:#57e08a;box-shadow:0 1.5px 0 rgba(0,0,0,.45)}
+body[data-ui=gta] .blip .bst.shut{background:#ff5c7a}body[data-ui=gta] .blip .bst.gone{background:#8a8f99}
+body[data-ui=px] .blip .bst{right:0;top:0;width:11px;height:11px;border-radius:0;border:2px solid #0c0e24;background:#3ecf6a;box-shadow:2px 2px 0 rgba(0,0,0,.45)}
+body[data-ui=px] .blip .bst.shut{background:#ff4f7b}body[data-ui=px] .blip .bst.gone{background:#8a8fb0}
+.ps-link{display:flex;align-items:center;gap:8px;margin:12px 0 0;padding:8px 10px;border-radius:10px;background:var(--hl);color:var(--ink);font-size:14px;line-height:1.3}
+.ps-link[hidden]{display:none}
+.ps-link svg{width:18px;height:18px;flex:none;color:var(--accent)}
+.ps-link.warn svg{color:#e8710a}.ps-link.wait{opacity:.75}
+body[data-ui=gta] .ps-link{background:rgba(255,255,255,.07);border-left:3px solid var(--accent);border-radius:6px}
+body[data-ui=gta] .ps-link.warn{border-left-color:#ffb25c}body[data-ui=gta] .ps-link.warn svg{color:#ffb25c}
+body[data-ui=uk] .ps-link{font-family:'Transport',Inter,sans-serif}
+body[data-ui=px] .ps-link{background:#0c0e24;color:#fff;border-radius:3px;box-shadow:0 0 0 2px #fff;font-size:17px;margin-top:14px}
+body[data-ui=px] .ps-link svg{color:#ffd23f}body[data-ui=px] .ps-link.warn svg{color:#ff8fa8}
+#blipLink{display:flex;align-items:center;gap:8px;margin:10px 0 2px;padding:6px 6px 6px 10px;border-radius:8px;background:var(--hl);font-size:14px}
+#blipLink[hidden]{display:none}
+#blipLink svg{width:18px;height:18px;flex:none;color:var(--accent)}
+#blipLink span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#blipLink small{color:var(--dim);text-transform:capitalize}
+#dlg #blipLink button.ghost{height:32px;padding:0 10px;font-size:14px}
+body[data-ui=px] #blipLink{background:#0c0e24;border-radius:3px;box-shadow:0 0 0 2px #fff;font-size:17px}
+body[data-ui=px] #blipLink svg{color:#ffd23f}
+#blipList li .bst-t{flex:none;font-size:12px;padding:2px 6px;border-radius:9px;background:#1e9e4a;color:#fff;font-family:Inter,sans-serif;letter-spacing:0}
+#blipList li .bst-t.shut{background:#d93025}#blipList li .bst-t.gone{background:#80868b}
+body[data-ui=gta] #blipList li .bst-t{border-radius:4px;color:#111;background:#57e08a;font:16px 'Bebas Neue',sans-serif}
+body[data-ui=gta] #blipList li .bst-t.shut{background:#ff5c7a}
+body[data-ui=px] #blipList li .bst-t{border-radius:0;color:#0c0e24;background:#3ecf6a;font-size:15px}
+body[data-ui=px] #blipList li .bst-t.shut{background:#ff4f7b}
