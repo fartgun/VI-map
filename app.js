@@ -894,7 +894,8 @@ map.on('click', e => { if (!window.viFind || !window.viFind(e.point)) hideResult
 // ---------- routing ----------
 async function setDest(ll, name, keepStops) {
   if (S.addingStop && S.dest) { addStop(ll, name); return; }
-  if (!keepStops) S.stops = [];
+  // changing where you're going keeps your stops (X clears them); drop any stop that is the new destination
+  S.stops = keepStops ? S.stops : S.stops.filter(st => haversine(st.ll, ll) > 4);
   S.addingStop = false; document.body.classList.remove('addStop');
   window.viFx?.('waypoint');
   S.dest = { ll, name: name || 'Waypoint' };
@@ -1818,6 +1819,8 @@ function showCtx(pt, ll, blip) {
   $('ctxTitle').textContent = S.ctxName || 'Dropped pin';
   if (!S.ctxName) { const at = ll; addressAt(ll).then(a => { if (a && S.ctxLngLat === at) { S.ctxName = a; $('ctxTitle').textContent = a; } }); }
   c.querySelector('[data-a=blip]').textContent = blip ? 'Edit blip' : 'Add blip here';
+  c.querySelector('[data-a=stop]').hidden = !S.dest;   // a route is set: right-click / long press adds a stop on the way
+  c.querySelector('[data-a=wp]').innerHTML = S.dest ? 'Change destination' : '<span class="phone-only">Set waypoint</span><span class="pc-only">Directions to here</span>';
   c.hidden = false;
   const r = c.getBoundingClientRect();
   c.style.left = Math.min(pt.x, innerWidth - r.width - 8) + 'px';
@@ -1837,6 +1840,8 @@ $('ctx').addEventListener('click', e => {
   const a = e.target.dataset.a; if (!a) return;
   hideCtx();
   if (a === 'wp') { const ll = S.ctxLngLat, nm = S.ctxName; setDest(ll, nm || 'Dropped pin'); if (!nm) addressAt(ll).then(x => { if (x && S.dest && S.dest.ll === ll) { S.dest.name = x; renderWp(); if (PC) renderDirections(); } }); }
+  if (a === 'stop') { const ll = S.ctxLngLat, nm = S.ctxName; addStop(ll, nm || 'Dropped pin');
+    if (!nm) addressAt(ll).then(x => { const st = S.stops.find(s => s.ll === ll); if (x && st) { st.name = x; renderStops(); } }); }
   if (a === 'from') { const ll = S.ctxLngLat, nm = S.ctxName; setFrom(ll, nm || 'Dropped pin'); if (!nm) addressAt(ll).then(x => { if (x && S.from && S.from.ll === ll) { S.from.name = x; renderDirections(); } }); }
   if (a === 'blip') {
     if (S.ctxBlip || !S.ctxPoi || !window.viPlace) { openDialog(S.ctxBlip, S.ctxLngLat); return; }

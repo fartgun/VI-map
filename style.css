@@ -348,11 +348,11 @@ body[data-ui=gta] #dirSteps .tx{font-size:20px;letter-spacing:.02em}
 body[data-ui=gta] #dirFromIn,#dirToIn{font-size:20px}
 #dirFromIn:focus,#dirToIn:focus{border-color:var(--accent)}
 #dirFromRes,#dirToRes{position:absolute;left:24px;right:0;top:100%;z-index:3;list-style:none;margin:0;padding:0;background:var(--panel);border-radius:8px;box-shadow:var(--shadow);max-height:280px;overflow-y:auto}
-body[data-ui=gta] #dirFromRes,#dirToRes{background:#121218}
-#dirFromRes:empty,#dirToRes:empty{display:none}
+body[data-ui=gta] :is(#dirFromRes,#dirToRes,#dirStopRes){background:#121218}
+.dres:empty{display:none}
 #dirFromRes li,#dirToRes li,#dirStopRes li{padding:9px 12px;cursor:pointer;font:16px var(--font)}
 #dirFromRes li:hover,#dirToRes li:hover,#dirStopRes li:hover{background:var(--hl)}
-#dirFromRes small,#dirToRes small{display:block;color:var(--dim);font:12px Inter,sans-serif}
+.dres small{display:block;color:var(--dim);font:12px Inter,sans-serif;letter-spacing:0;margin-top:2px}
 
 #area[hidden]{display:none!important}
 

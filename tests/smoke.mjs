@@ -253,6 +253,40 @@ async function checkSavedPlaces(browser, origin) {
   return problems;
 }
 
+// Stops: picking a new destination keeps the stops already added, and on PC a right-click
+// with a route set offers "Add stop here". Mocked only.
+async function checkStops(browser, origin) {
+  const problems = [];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London' });
+  await mockNetwork(ctx, origin, new Set());
+  await ctx.addInitScript(() => { try { localStorage.setItem('vimap.family.v1', '"standard"'); localStorage.setItem('vimap.view.v1', JSON.stringify({ c: [-3.4074, 53.3366], z: 15 })); } catch {} });
+  const A = [-3.42, 53.33], B = [-3.41, 53.335], C = [-3.40, 53.34], D = [-3.395, 53.338];
+  await ctx.route(/routing\.openstreetmap\.de/, route => {
+    const pts = new URL(route.request().url()).pathname.split('/').pop().split(';').map(p => p.split(',').map(Number));
+    const legs = pts.slice(1).map((p, i) => ({ duration: 60, distance: 800, steps: [{ name: 'X', distance: 800, duration: 60, maneuver: { type: 'depart', modifier: 'straight', location: pts[i] }, geometry: { type: 'LineString', coordinates: [pts[i], p] } },
+      { name: 'X', distance: 0, duration: 0, maneuver: { type: 'arrive', modifier: 'straight', location: p }, geometry: { type: 'LineString', coordinates: [p, p] } }] }));
+    return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: [{ duration: 60 * legs.length, distance: 800 * legs.length, geometry: { type: 'LineString', coordinates: pts }, legs }] }) });
+  });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
+  await page.goto(origin + '/index.html', { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.viPlace && !!window.__vimap?.map?.getLayer('route-line'), null, { timeout: 20000 });
+  await page.evaluate(async ([A, B, C]) => { const v = window.__vimap; v.S.from = { ll: A, name: 'Start' }; await v.setDest(C, 'End'); v.addStop(B, 'Middle'); }, [A, B, C]);
+  await page.waitForTimeout(500);
+  await page.evaluate(async D => { await window.__vimap.setDest(D, 'New end'); }, D);
+  await page.waitForTimeout(500);
+  const n = await page.evaluate(() => window.__vimap.S.stops.map(s => s.name));
+  if (n.length !== 1 || n[0] !== 'Middle') problems.push(`changing destination lost the stop (stops now: ${JSON.stringify(n)})`);
+  await page.mouse.click(900, 450, { button: 'right' });
+  await page.waitForTimeout(300);
+  const btn = await page.$('#ctx [data-a=stop]');
+  if (!btn || !(await btn.isVisible())) problems.push('right-click with a route set has no "Add stop here"');
+  else { await btn.click(); await page.waitForTimeout(300); const k = await page.evaluate(() => window.__vimap.S.stops.length); if (k !== 2) problems.push(`"Add stop here" didn't add a stop (${k} stops)`); }
+  await page.screenshot({ path: path.join(OUT, 'stops-pc.png') });
+  await ctx.close();
+  return problems;
+}
+
 // Place cards must find opening hours even when Nominatim matches an object without them
 // or the first Overpass server is down, and must say "Couldn't check" (not "Not listed")
 // when nothing answers. Mocked only.
@@ -716,6 +750,9 @@ if (!LIVE) {
   let sv; try { sv = await checkSavedPlaces(browser, origin); } catch (e) { sv = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(sv.length ? `FAIL  saved places\n      ${sv.join('\n      ')}` : 'ok    saved places (blip linked to a business, saved copy kept when it is renamed or deleted)');
   failed += sv.length ? 1 : 0;
+  let st; try { st = await checkStops(browser, origin); } catch (e) { st = [`test crashed: ${e.message.split('\n')[0]}`]; }
+  console.log(st.length ? `FAIL  stops\n      ${st.join('\n      ')}` : 'ok    stops (kept when changing destination, right-click adds a stop)');
+  failed += st.length ? 1 : 0;
   let mr; try { mr = await checkMainRoads(browser, origin); } catch (e) { mr = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(mr.length ? `FAIL  main roads\n      ${mr.join('\n      ')}` : 'ok    main roads (default route sticks to A/B roads)');
   failed += mr.length ? 1 : 0;
