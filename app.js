@@ -971,6 +971,7 @@ function startNav() {
   if (!S.route) return;
   S.navActive = true; S.alts = null; S.trail = []; trimAt = null; drawRoute(); document.body.classList.remove('preview'); window.viNavChange?.();
   window.viFx?.('select'); S.zoomHold = 0; setCamMode('heading');
+  corridor(S.route);
 }
 // times for every travel mode (shown on the mode buttons)
 let timesAbort;
@@ -1002,7 +1003,7 @@ async function route() {
   const origin = (PC && S.from) ? S.from.ll : S.pos;
   if (!S.dest || !origin) return;
   routeAbort?.abort(); routeAbort = new AbortController();
-  const tm = setTimeout(() => routeAbort.abort(), 9000);
+  let timedOut = false; const tm = setTimeout(() => { timedOut = true; routeAbort.abort(); }, 9000);
   S.routing = true;
   try {
     // tell the router which way we're facing so it doesn't send us into a U-turn
@@ -1012,6 +1013,7 @@ async function route() {
     const pts = [origin, ...S.stops.map(s => s.ll), S.dest.ll].map(p => `${p[0]},${p[1]}`).join(';');
     const url = `${ROUTERS[S.profile]}${pts}?overview=full&geometries=geojson&steps=true${alts}${brg}`;
     const r = await fetch(url, { signal: routeAbort.signal }); const j = await r.json();
+    setOffline(false);
     if (j.code !== 'Ok' || !j.routes?.length) { if (!S.route) toast('No route found to there.'); return; }
     const mk = rt => ({ coords: rt.geometry.coordinates, dist: rt.distance, dur: rt.duration,
       steps: rt.legs.flatMap((l, li) => l.steps.map(st => Object.assign(st, { leg: li }))),
@@ -1021,8 +1023,13 @@ async function route() {
     S.route = all[0];
     S.stepIdx = 0; S.offCount = 0; S.lastReroute = Date.now(); S.snap = null;   // the old snap points into the previous route's coordinates
     drawRoute(); if (PC) renderDirections(); else progress();
-    if (PC || !S.navActive) modeTimes();
-  } catch (e) { if (e.name !== 'AbortError' || !S.route) toast('Routing server slow. Retrying...'); }
+    if (PC || !S.navActive) modeTimes(); else corridor(S.route);
+  } catch (e) {
+    if (e.name === 'AbortError' && !timedOut) return;   // replaced by a newer request
+    // no signal at all: the banner says so and the reroute waits for signal; otherwise it's the router
+    if (await probe()) { if (e.name !== 'AbortError' || !S.route) toast('Routing server slow. Retrying...'); }
+    else if (!S.route) toast('No signal. Try again when you have data.');
+  }
   finally { clearTimeout(tm); S.routing = false; }
 }
 // The router happily saves a minute down country lanes. Drivers would rather stay on the
@@ -1235,9 +1242,10 @@ function progress() {
   // off route: two fixes in a row clearly away from the line -> reroute straight away
   const tol = clamp(S.acc || 20, 20, 45) + 10;
   S.offCount = best > tol ? S.offCount + 1 : 0;
-  if (S.offCount >= 2 && !S.routing && Date.now() - S.lastReroute > 3000) {
+  if (S.offCount >= 2 && !S.routing && !net.off && Date.now() - S.lastReroute > 3000) {
     S.lastReroute = Date.now(); toast('Recalculating...', 1500); route();
   }
+  if (net.off) netText();
   let remain = haversine(S.pos, R.coords[bestI + 1] || R.coords[bestI]);
   for (let i = bestI + 1; i < R.coords.length - 1; i++) remain += haversine(R.coords[i], R.coords[i + 1]);
   while (S.stepIdx < R.steps.length - 1) {
@@ -1483,13 +1491,22 @@ function parseLimit(v, hw, type) {
   return { n: /km|kph/.test(v) ? Math.round(+m[1] / 1.609) : +m[1] };
 }
 const limKey = (lng, lat) => Math.floor(lng / (LIM_T * 1.6)) + ',' + Math.floor(lat / LIM_T);
+// Tiles downloaded along a route on START only hold the roads near the route ('part'). That's all we
+// need while following it; once off route (or not navigating) the full tile is fetched as usual.
+function limNeed(c) {
+  if (!c) return true;
+  if (c.busy || (c.fail && Date.now() - c.fail < 20000)) return false;
+  if (!c.ways) return true;
+  if (c.part) return !(S.navActive && S.offCount < 2);
+  return Date.now() - c.t >= 30 * 60000;
+}
 async function limFetch(key) {
   const c = limTiles.get(key);
-  if (c && (c.busy || (c.ways && Date.now() - c.t < 30 * 60000) || (c.fail && Date.now() - c.fail < 20000))) return;
+  if (!limNeed(c)) return;
   const [x, y] = key.split(',').map(Number), pad = 0.0004;
   const s = y * LIM_T - pad, w = x * LIM_T * 1.6 - pad, n = (y + 1) * LIM_T + pad, e = (x + 1) * LIM_T * 1.6 + pad;
   const q = `[out:json][timeout:15];(way(${s},${w},${n},${e})[highway~"^(${LIM_HW})$"];node(${s},${w},${n},${e})[highway=traffic_signals];);out tags geom;`;
-  limTiles.set(key, { busy: true });
+  limTiles.set(key, { ...(c?.ways ? c : {}), busy: true });   // keep any older data for matching meanwhile
   let j = null;
   for (let tries = 0; tries < OVERPASS.length && !j; tries++) {
     try {
@@ -1499,7 +1516,7 @@ async function limFetch(key) {
       if (r.ok) j = await r.json(); else throw 0;
     } catch { opIdx = (opIdx + 1) % OVERPASS.length; }
   }
-  if (!j) { limTiles.set(key, { fail: Date.now() }); return; }
+  if (!j) { limTiles.set(key, c?.ways ? { ...c, busy: false, fail: Date.now() } : { fail: Date.now() }); return; }
   const ways = [], sigs = [];
   for (const el of j.elements || []) {
     if (el.type === 'node') { if (el.lon != null) sigs.push([el.lon, el.lat]); continue; }
@@ -1508,7 +1525,7 @@ async function limFetch(key) {
     ways.push({ id: el.id, g: el.geometry.map(p => [p.lon, p.lat]), hw: t.highway, ms: t.maxspeed, type: t['maxspeed:type'] || t['source:maxspeed'], fw: t['maxspeed:forward'], bw: t['maxspeed:backward'], ow: t.oneway === 'yes' });
   }
   limTiles.set(key, { ways, sigs, t: Date.now() });
-  if (limTiles.size > 60) limTiles.delete(limTiles.keys().next().value);
+  limTrim();
 }
 function limMatch(p) {
   const tile = limTiles.get(limKey(p[0], p[1]));
@@ -1534,6 +1551,123 @@ function limMatch(p) {
   const w = best.w, dir = best.back ? w.bw : w.fw;
   return { id: w.id, lim: parseLimit(dir || w.ms, w.hw, w.type) };
 }
+// ---------- no signal ----------
+// Losing data mid-drive shouldn't spoil the trip: the route, turns, cameras and voice are already on
+// the phone. On START we also download the map and the speed limits along the whole route, so they
+// draw with no signal. If signal goes, a "No signal" banner shows, reroutes wait (instead of failing
+// every few seconds) and happen the moment it's back.
+const net = { off: false, probeT: 0, probing: null };
+function netText() {
+  const t = S.navActive && S.offCount >= 2 ? "No signal. Will reroute when it's back" : 'No signal';
+  if ($('netTx').textContent !== t) $('netTx').textContent = t;
+  // phone: sit just under the direction panel (its height changes with the instruction), toasts under that
+  if (PC) return;
+  const nav = $('nav'), nb = $('netBanner'), r = !nav.hidden && nav.offsetParent && nav.getBoundingClientRect();
+  nb.style.top = net.off && r?.height ? Math.round(r.bottom + 8) + 'px' : '';
+  $('toast').style.top = net.off ? Math.round(nb.getBoundingClientRect().bottom + 8) + 'px' : '';
+}
+function setOffline(off) {
+  if (net.off === off) return;
+  net.off = off; $('netBanner').hidden = !off; document.body.classList.toggle('offline', off); netText();
+  clearInterval(net.probeT); net.probeT = off ? setInterval(probe, 15000) : 0;
+  if (off || !S.navActive || !S.route) return;
+  if (S.offCount >= 2 && !S.routing) { S.lastReroute = Date.now(); toast('Recalculating...', 1500); route(); }
+  else corridor(S.route);   // fill in anything we missed
+}
+// is there any signal? (a tiny request to our own site, straight past the service worker)
+function probe() {
+  if (net.probing) return net.probing;
+  net.probing = (async () => {
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 6000);
+    try { await fetch('./?ping=' + Date.now(), { method: 'HEAD', cache: 'no-store', signal: ctl.signal }); setOffline(false); return true; }
+    catch { setOffline(true); return false; }
+    finally { clearTimeout(tm); net.probing = null; }
+  })();
+  return net.probing;
+}
+addEventListener('offline', () => setOffline(true));
+addEventListener('online', () => probe());
+if (!navigator.onLine) setOffline(true);
+
+// points every ~`step` metres along a line
+function along(coords, step) {
+  const out = [coords[0]]; let left = step;
+  for (let i = 0; i < coords.length - 1; i++) {
+    const a = coords[i], b = coords[i + 1], d = haversine(a, b);
+    let pos = 0;
+    while (d - pos >= left) { pos += left; left = step; const f = pos / d; out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); }
+    left -= d - pos;
+  }
+  out.push(coords[coords.length - 1]);
+  return out;
+}
+let corrJob = 0;
+const CORR_MAX_TILES = 1500;
+async function corridor(R) {
+  if (PC || !R?.coords?.length || net.off) return;
+  const job = ++corrJob;
+  // map tiles: zoom 12-14 (the map overzooms 14 for closer views), the tile under the route plus its neighbours
+  const tpl = map.getSource('omt')?.tiles?.[0];
+  if (tpl) {
+    const want = new Set();
+    for (const p of along(R.coords, 250)) for (const z of [14, 13, 12]) {
+      const n = 2 ** z, x = Math.floor((p[0] + 180) / 360 * n), la = toRad(p[1]);
+      const y = Math.floor((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) want.add(`${z}/${x + dx}/${y + dy}`);
+    }
+    const list = [...want].slice(0, CORR_MAX_TILES);
+    S.corrTiles = list.length;   // for the smoke test
+    const worker = async () => {
+      while (list.length && job === corrJob && !net.off) {
+        const [z, x, y] = list.shift().split('/');
+        try { await (await fetch(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y))).arrayBuffer(); } catch {}
+      }
+    };
+    Promise.all([worker(), worker(), worker(), worker()]);
+  }
+  // speed limits + traffic lights near the route, in ~8 km pieces (one Overpass request each)
+  const pts = along(R.coords, 60);
+  for (let i = 0; i < pts.length - 1 && job === corrJob && !net.off; i += 130) {
+    const piece = pts.slice(i, i + 131);
+    if (piece.every(p => { const c = limTiles.get(limKey(p[0], p[1])); return c?.ways && !c.part && Date.now() - c.t < 30 * 60000; })) continue;
+    const line = piece.map(p => p[1].toFixed(5) + ',' + p[0].toFixed(5)).join(',');
+    const q = `[out:json][timeout:25];(way(around:40,${line})[highway~"^(${LIM_HW})$"];node(around:40,${line})[highway=traffic_signals];);out tags geom;`;
+    let j = null;
+    for (let tries = 0; tries < OVERPASS.length && !j && !net.off; tries++) {
+      try {
+        const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 30000);
+        const r = await fetch(OVERPASS[opIdx], { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
+        clearTimeout(tm);
+        if (r.ok) j = await r.json(); else throw 0;
+      } catch { opIdx = (opIdx + 1) % OVERPASS.length; }
+    }
+    if (j && job === corrJob) limAddPart(j);
+  }
+}
+// spread a corridor download over the ~1 km speed-limit tiles it touches
+function limAddPart(j) {
+  const add = new Map(), bucket = k => add.get(k) || (add.set(k, { ways: [], sigs: [] }), add.get(k));
+  for (const el of j.elements || []) {
+    if (el.type === 'node') { if (el.lon != null) bucket(limKey(el.lon, el.lat)).sigs.push([el.lon, el.lat]); continue; }
+    if (!el.geometry || el.geometry.length < 2) continue;
+    const t = el.tags || {}, g = el.geometry.map(p => [p.lon, p.lat]);
+    const w = { id: el.id, g, hw: t.highway, ms: t.maxspeed, type: t['maxspeed:type'] || t['source:maxspeed'], fw: t['maxspeed:forward'], bw: t['maxspeed:backward'], ow: t.oneway === 'yes' };
+    const keys = new Set();
+    for (let i = 0; i < g.length; i++) {
+      keys.add(limKey(g[i][0], g[i][1]));
+      if (i) for (const p of along([g[i - 1], g[i]], 150)) keys.add(limKey(p[0], p[1]));
+    }
+    for (const k of keys) bucket(k).ways.push(w);
+  }
+  for (const [k, v] of add) {
+    const c = limTiles.get(k);
+    if (c?.ways && !c.part) continue;   // already have the whole tile
+    if (c?.part) { const ids = new Set(c.ways.map(w => w.id)); v.ways = c.ways.concat(v.ways.filter(w => !ids.has(w.id))); v.sigs = c.sigs.concat(v.sigs); }
+    limTiles.set(k, { ways: v.ways, sigs: v.sigs, t: Date.now(), part: true });
+  }
+  limTrim();
+}
+function limTrim() { while (limTiles.size > 800) limTiles.delete(limTiles.keys().next().value); }
 function speedLimit() {
   const p = S.pos; if (!p) return;
   const el = $('limit');
@@ -1541,7 +1675,7 @@ function speedLimit() {
   if (!limitBusy) {
     const keys = [limKey(p[0], p[1])];
     if (S.speed > 3) { const h = toRad(S.heading || 0), ahead = [p[0] + Math.sin(h) * 400 / (111320 * Math.cos(toRad(p[1]))), p[1] + Math.cos(h) * 400 / 110540]; keys.push(limKey(ahead[0], ahead[1])); }
-    const k = keys.find(k => { const c = limTiles.get(k); return !c || (!c.busy && !(c.ways && Date.now() - c.t < 30 * 60000) && !(c.fail && Date.now() - c.fail < 20000)); });
+    const k = keys.find(k => limNeed(limTiles.get(k)));
     if (k) { limitBusy = true; limFetch(k).finally(() => { limitBusy = false; if (k === limKey(S.pos[0], S.pos[1])) speedLimit(); }); }
   }
   const m = limMatch(p);
@@ -1812,5 +1946,5 @@ if (PC) {
 
 window.__vimap = { S, map, mini, ringSvg, isRouted: ll => !!((S.dest && haversine(S.dest.ll, ll) < 4) || S.stops.some(st => haversine(st.ll, ll) < 4)), onPos, PC, T, setDest, clearRoute, route, addStop, removeStop, beginAddStop, cancelAddStop, BLIP_COLOURS, openDialog, setFollow, saveBlips, BLIP_TYPES, blipSvg,
   doSearch, searchPlaces, hideResults, paintResults, setResults: r => { results = r; selIdx = -1; }, quickList, categorySearch, CHIPS, searchCentre,
-  haversine, fmtDist, fmtTime, toast, esc, remember, getRecents: () => recents, OVERPASS, startNav, stepText, setProfile, modeTimes, setCamMode, fitRoute, openPicker };   // handy for debugging in the console
+  haversine, fmtDist, fmtTime, toast, esc, remember, getRecents: () => recents, OVERPASS, startNav, stepText, setProfile, modeTimes, setCamMode, fitRoute, openPicker, net, limTiles, probe };   // handy for debugging in the console
 })();

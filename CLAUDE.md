@@ -21,7 +21,7 @@ Owner: Griffin (Prestatyn, North Wales). Drives for Domino's, so phone navigatio
 - `places.js` - place cards (OSM via Nominatim/Overpass, optional Google Places), Map Details, Settings, speed cameras + alerts, voice search, phone search sheet (Home/Work/Saved/Nearby), app-feel bits.
 - `voice.js` - spoken turn-by-turn (browser speech synthesis), per-style voice settings (`STYLE`), mute button while driving, `window.viSay`/`window.viVoice` for places.js.
 - `style.css` - all styling. Theme tokens on `body[data-ui=std|uk|gta][data-mode=light|dark]`; `body.pc` / `body.phone` for layout.
-- `sw.js` - service worker (network-first). Bump `CACHE` name (`vimap-vNN`) on every release.
+- `sw.js` - service worker. App files network-first; map engine (unpkg) + web fonts cache-first; OpenFreeMap tiles cache-first in a capped cache (`wrapt-tiles-v1`) so seen areas work offline. Bump `CACHE` name (`vimap-vNN`) on every release. Offline handling lives in app.js (`setOffline`, `probe`, `corridor` downloads tiles + speed limits along the route on START).
 - `fonts/` - hand-made SDF glyph PBFs (all 256 ranges must exist or MapLibre drops whole tiles). Generator: `tools/glyphs.py <font.ttf> "<Stack Name>" [raise]` (Jersey 10 was made with raise 3 so it centres in shields; needs freetype-py, numpy, scipy).
 - `cams-gb.json` - all GB/Ireland speed cameras, refreshed weekly by `.github/workflows/cams.yml` (`tools/fetch_cams.py`).
 - `ROADMAP.md` - planned work.

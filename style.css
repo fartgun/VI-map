@@ -888,3 +888,17 @@ body[data-ui=gta] #blipList li .bst-t{border-radius:4px;color:#111;background:#5
 body[data-ui=gta] #blipList li .bst-t.shut{background:#ff5c7a}
 body[data-ui=px] #blipList li .bst-t{border-radius:0;color:#0c0e24;background:#3ecf6a;font-size:15px}
 body[data-ui=px] #blipList li .bst-t.shut{background:#ff4f7b}
+
+/* no signal banner (app.js setOffline): same panel look as the toast in each style, always on while offline */
+#netBanner{position:absolute;left:50%;top:calc(70px + var(--safe-t));transform:translateX(-50%);z-index:10;display:flex;align-items:center;gap:8px;
+  background:var(--panel);color:var(--ink);padding:7px 14px 7px 10px;border-radius:999px;font:16px var(--font);white-space:nowrap;
+  box-shadow:var(--shadow);border:var(--bw) solid var(--line);pointer-events:none}
+#netBanner[hidden]{display:none}
+#netBanner svg{width:20px;height:20px;flex:none;color:#e53935}
+body.phone #netBanner{top:calc(120px + var(--safe-t))}
+body[data-ui=std] #netBanner{font:600 15px Inter,sans-serif}
+body[data-ui=uk] #netBanner{border-radius:6px;font-weight:700}
+body[data-ui=gta] #netBanner{font-size:20px;letter-spacing:.03em;border-radius:4px;border-left:4px solid #e53935;color:#fff}
+body[data-ui=gta] #netBanner svg{color:#ff6b6b}
+body[data-ui=px] #netBanner{border-radius:3px;font-size:20px;box-shadow:0 0 0 2px #fff,0 0 0 4px #0c0e24,4px 5px 0 3px rgba(0,0,0,.3);border:0}
+body[data-ui=px] #netBanner svg{color:#ff5a5a}

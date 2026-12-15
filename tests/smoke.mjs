@@ -452,6 +452,70 @@ async function checkTrail(browser, origin) {
   return problems;
 }
 
+// No signal mid-drive: START downloads map tiles and speed limits along the route; with signal gone
+// the banner shows, the speed limit still comes from the downloaded data, reroutes wait (no
+// "Routing server slow" every few seconds) and happen as soon as signal is back. Mocked only.
+async function checkOffline(browser, origin) {
+  const problems = [];
+  const line = LONG_ACRES.fast, start = line[0];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London',
+    geolocation: { latitude: start[1], longitude: start[0] }, permissions: ['geolocation'] });
+  await mockNetwork(ctx, origin, new Set());
+  await ctx.addInitScript(() => { try { localStorage.setItem('vimap.family.v1', '"uk"'); } catch {} });
+  let routes = 0, tiles = 0, corridorQ = 0, tileQ = 0;
+  const step = (type, loc, g) => ({ name: 'Long Acres Road', ref: 'A5151', distance: 500, duration: 40, maneuver: { type, modifier: 'straight', location: loc }, geometry: { type: 'LineString', coordinates: g } });
+  const resp = { code: 'Ok', routes: [{ duration: 200, distance: 2000, geometry: { type: 'LineString', coordinates: line },
+    legs: [{ duration: 200, distance: 2000, steps: [step('depart', line[0], line), step('arrive', line[line.length - 1], [line[line.length - 1], line[line.length - 1]])] }] }] };
+  await ctx.route(/routing\.openstreetmap\.de/, route => { routes++; return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(resp) }); });
+  await ctx.route(/tiles\.openfreemap\.org\/planet\/test\//, route => { tiles++; return route.fulfill({ status: 200, contentType: 'application/x-protobuf', headers: { 'access-control-allow-origin': '*' }, body: Buffer.alloc(0) }); });
+  await ctx.route(/overpass|kumi\.systems|private\.coffee|maps\.mail\.ru/, route => {
+    const q = decodeURIComponent((route.request().postData() || route.request().url()).replace(/\+/g, ' '));
+    if (/around:/.test(q)) corridorQ++; else { tileQ++; return route.fulfill({ status: 429, body: '' }); }   // only the corridor download works
+    return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ elements: [
+      { type: 'way', id: 2, tags: { highway: 'primary', maxspeed: '60 mph', ref: 'A5151' }, geometry: line.map(([lon, lat]) => ({ lat, lon })) }] }) });
+  });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
+  await page.goto(origin + '/index.html', { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__vimap?.S.pos && window.__vimap.map.isSourceLoaded('omt'), null, { timeout: 20000 });
+  await page.evaluate(async end => { const v = window.__vimap; await v.setDest(end, 'Test end'); }, line[line.length - 1]);
+  await page.waitForTimeout(1500);
+  const tilesBefore = tiles;
+  await page.evaluate(() => window.__vimap.startNav());
+  await page.waitForTimeout(3000);
+  const st = await page.evaluate(() => ({ want: window.__vimap.S.corrTiles || 0, part: [...window.__vimap.limTiles.values()].filter(t => t.part).length }));
+  if (!st.want || tiles - tilesBefore < st.want * 0.9) problems.push(`START didn't download the map along the route (${tiles - tilesBefore} of ${st.want} tiles)`);
+  if (!corridorQ || !st.part) problems.push(`START didn't download speed limits along the route (${corridorQ} requests, ${st.part} tiles)`);
+  // on the route with signal: the downloaded speed limits are used, no extra Overpass requests
+  const fix = pt => page.evaluate(p => window.__vimap.onPos({ coords: { latitude: p[1], longitude: p[0], accuracy: 5, speed: 20, heading: 70 } }), pt);
+  const sign = () => page.evaluate(() => { const el = document.getElementById('limit'); return el.hidden ? 'hidden' : el.textContent; });
+  tileQ = 0;
+  for (const pt of line.slice(1, 4)) { await fix(pt); await page.waitForTimeout(300); }
+  if (tileQ) problems.push(`${tileQ} extra Overpass tile requests while on a downloaded route`);
+  // signal goes
+  await ctx.setOffline(true);
+  await page.waitForFunction(() => !document.getElementById('netBanner').hidden, null, { timeout: 3000 }).catch(() => problems.push('no "No signal" banner when the phone went offline'));
+  for (const pt of line.slice(4, 8)) { await fix(pt); await page.waitForTimeout(300); }
+  const sg = await sign();
+  if (sg !== '60') problems.push(`speed limit with no signal shows ${sg}, expected 60 from the route download`);
+  // miss a turn with no signal: no reroute attempts, no "server slow" toast, banner says it will reroute
+  const before = routes;
+  for (let i = 0; i < 6; i++) { await fix([-3.4447 + i * 1e-4, 53.2960]); await page.waitForTimeout(700); }
+  const off = await page.evaluate(() => ({ toast: document.getElementById('toast').textContent, banner: document.getElementById('netTx').textContent }));
+  if (routes !== before) problems.push(`${routes - before} reroute requests with no signal`);
+  if (/slow/i.test(off.toast)) problems.push(`toast "${off.toast}" with no signal`);
+  if (!/reroute/i.test(off.banner)) problems.push(`banner says "${off.banner}" when off route with no signal`);
+  await page.screenshot({ path: path.join(OUT, 'offline-uk.png') });
+  // signal back: banner goes and it reroutes straight away
+  await ctx.setOffline(false);
+  await page.evaluate(() => dispatchEvent(new Event('online')));
+  await page.waitForFunction(() => document.getElementById('netBanner').hidden, null, { timeout: 8000 }).catch(() => problems.push('"No signal" banner stayed after signal came back'));
+  await page.waitForTimeout(1000);
+  if (routes === before) problems.push('no reroute when signal came back');
+  await ctx.close();
+  return problems;
+}
+
 // Bus stops stay hidden with Public transport off (browsing and navigating), and while navigating
 // the map only shows places a driver needs (fuel, car parks, big landmarks). Mocked only.
 async function checkQuietNav(browser, origin) {
@@ -625,6 +689,9 @@ if (!LIVE) {
   let tr; try { tr = await checkTrail(browser, origin); } catch (e) { tr = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(tr.length ? `FAIL  route trail\n      ${tr.join('\n      ')}` : 'ok    route trail (line starts at the arrow, faded trail kept through reroutes)');
   failed += tr.length ? 1 : 0;
+  let of; try { of = await checkOffline(browser, origin); } catch (e) { of = [`test crashed: ${e.message.split('\n')[0]}`]; }
+  console.log(of.length ? `FAIL  no signal\n      ${of.join('\n      ')}` : 'ok    no signal (route downloaded on START, banner, reroute waits for signal)');
+  failed += of.length ? 1 : 0;
   let qn; try { qn = await checkQuietNav(browser, origin); } catch (e) { qn = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(qn.length ? `FAIL  quiet map\n      ${qn.join('\n      ')}` : 'ok    quiet map (no bus stops with transport off, driving shows fuel/car parks/landmarks)');
   failed += qn.length ? 1 : 0;
