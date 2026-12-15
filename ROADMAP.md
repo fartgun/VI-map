@@ -29,7 +29,6 @@ PC:
 - Rotation feels calm
 
 ## Later
-- Route options in the preview, Waze-style (avoid tolls, motorways, ferries, unpaved, back lanes): waiting on Griffin to pick which. Valhalla `costing_options.auto` covers them
 - Possible mobile cameras outside Wales: each English and Scottish safety camera partnership publishes its own site list in its own format, so add them one at a time (Cheshire first, nearest to Prestatyn), each with a fetcher in the weekly cams workflow
 - Live traffic layer (needs a paid traffic feed, e.g. TomTom or HERE)
 - Android Auto and Apple CarPlay (native app + Google/Apple navigation approval)

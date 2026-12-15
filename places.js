@@ -31,7 +31,7 @@ const IC = {
 
 // ============ settings: Map Details ============
 const LS_D = 'vimap.details.v1';
-const D = Object.assign({ crosshair: true, places: true, b3d: true, transit: false, bike: false, parking: false, saved: true, lights: false, limit: true, cams: true, camAlerts: true, mobCams: false, camSound: true, quietNav: true }, store.get(LS_D, {}));
+const D = Object.assign({ crosshair: true, places: true, b3d: true, transit: false, bike: false, parking: false, saved: true, lights: false, limit: true, cams: true, camAlerts: true, mobCams: false, camSound: true, quietNav: true, avoidTolls: false, avoidMotorways: false, avoidFerries: false, avoidUnpaved: false, avoidLanes: false }, store.get(LS_D, {}));
 window.viDetails = D;
 // speed camera state (declared early: the map layer code below uses it on load)
 const LS_CAM = 'vimap.cams.v3', CELL = 0.5, CAM_DAYS = 14;
@@ -657,6 +657,15 @@ setS.innerHTML = `<div class="grab"></div>
     <label>Voice <select id="setVoiceName"></select></label>
     <button type="button" class="btn ghost" id="setVoiceTest">Test voice</button>
   </div>
+  <h4 class="set-h">Navigation preferences</h4>
+  <div class="det-rows" id="setRouteOpts">
+    ${sw('setAvoidTolls', 'Avoid tolls', 'Skip toll roads and toll bridges when there is another way', 'M4 3h3v18H4zm5 6h11v4H9zm2 1v2h2v-2zm4 0v2h2v-2z')}
+    ${sw('setAvoidMotorways', 'Avoid motorways', 'Use other roads instead of motorways where possible', 'M9 2h2l-2 20H7zm4 0h2l2 20h-2zM11.2 6h1.6v3h-1.6zm0 5h1.6v3h-1.6zm0 5h1.6v3h-1.6z')}
+    ${sw('setAvoidFerries', 'Avoid ferries', 'Drive round instead of taking a car ferry', 'M4 15l1.5-5H11V5h2v5h5.5L20 15zM2 18c2 0 2-1.2 4-1.2s2 1.2 4 1.2 2-1.2 4-1.2 2 1.2 4 1.2 2-1.2 4-1.2V19c-2 0-2 1.2-4 1.2S16 19 14 19s-2 1.2-4 1.2S8 19 6 19s-2 1.2-4 1.2z')}
+    ${sw('setAvoidUnpaved', 'Avoid unpaved roads', 'Never route down dirt or gravel tracks', 'M3 20L9 4h2l-1.5 16zm18 0L15 4h-2l1.5 16zM11 20l.4-4h1.2l.4 4z')}
+    ${sw('setAvoidLanes', 'Avoid back lanes', 'Stick to A and B roads, even if it takes a little longer', 'M12 2l9 9-9 11-9-11zm0 3.2L6 11l6 7.4 6-7.4z')}
+  </div>
+  <p class="set-note">These apply to driving routes.</p>
   <h4 class="set-h gta-only">Game style</h4>
   <div class="det-rows gta-only">
     ${sw('setCross', 'Crosshair', 'Snap to places with a cursor', 'M12 2a10 10 0 110 20 10 10 0 010-20zm0 2.2a7.8 7.8 0 100 15.6 7.8 7.8 0 000-15.6zM11 1h2v5h-2zm0 17h2v5h-2zM1 11h5v2H1zm17 0h5v2h-5z')}
@@ -672,6 +681,7 @@ setS.innerHTML = `<div class="grab"></div>
 document.body.appendChild(setS);
 function paintSettings() {
   $('setCamAlerts').checked = !!D.camAlerts; $('setMobCams').checked = !!D.mobCams; $('setCamSound').checked = D.camSound !== false; $('setLimit').checked = D.limit !== false; $('setQuiet').checked = D.quietNav !== false;
+  Object.entries(AVOID).forEach(([id, k]) => { $(id).checked = !!D[k]; });
   const vo = window.viVoice;
   $('setVoice').checked = !!vo?.on; $('setVoiceBox').hidden = !vo?.supported;
   if (vo) $('setVoiceName').innerHTML = '<option value="">Automatic (British English)</option>' + vo.list().map(v => `<option value="${esc(v.uri)}"${v.uri === vo.voice ? ' selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('');
@@ -694,6 +704,10 @@ $('setCamSound').onchange = e => { D.camSound = e.target.checked; saveD(); };
 $('setVoice').onchange = e => { window.viVoice?.setOn(e.target.checked); if (e.target.checked) window.viVoice?.test(); };
 $('setVoiceName').onchange = e => window.viVoice?.setVoice(e.target.value);
 $('setVoiceTest').onclick = () => window.viVoice?.test();
+// route options: app.js reads them through viRouteOpts and asks for a new route when one changes
+const AVOID = { setAvoidTolls: 'avoidTolls', setAvoidMotorways: 'avoidMotorways', setAvoidFerries: 'avoidFerries', setAvoidUnpaved: 'avoidUnpaved', setAvoidLanes: 'avoidLanes' };
+window.viRouteOpts = () => ({ tolls: !!D.avoidTolls, motorways: !!D.avoidMotorways, ferries: !!D.avoidFerries, unpaved: !!D.avoidUnpaved, lanes: !!D.avoidLanes });
+Object.entries(AVOID).forEach(([id, k]) => { $(id).onchange = e => { D[k] = e.target.checked; saveD(); window.__vimap?.routeOptsChanged?.(); }; });
 $('setQuiet').onchange = e => { D.quietNav = e.target.checked; saveD(); applyDetails(); };
 $('setLimit').onchange = e => { D.limit = e.target.checked; saveD(); applyDetails(); };
 $('setCross').onchange = e => { D.crosshair = e.target.checked; saveD(); };

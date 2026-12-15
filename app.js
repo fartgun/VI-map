@@ -1048,6 +1048,14 @@ async function carRoute(ll, { alts = false, heading = null, overview = true, sig
     costing: 'auto', format: 'osrm', shape_format: 'geojson', units: 'kilometers',
     alternates: alts && ll.length === 2 ? 2 : 0, banner_instructions: false, voice_instructions: false
   };
+  // Settings > Navigation preferences. 0 = avoid strongly but still allowed if there is no other way.
+  const o = window.viRouteOpts?.() || {}, co = {};
+  if (o.tolls) co.use_tolls = 0;
+  if (o.motorways) co.use_highways = 0;
+  if (o.ferries) co.use_ferry = 0;
+  if (o.unpaved) co.exclude_unpaved = true;
+  if (o.lanes) Object.assign(co, { use_living_streets: 0, use_tracks: 0, service_penalty: 60 });
+  if (Object.keys(co).length) q.costing_options = { auto: co };
   if (!overview) Object.assign(q, { directions_type: 'none' });
   try {
     const j = await (await fetch(`${VALHALLA}?json=${encodeURIComponent(JSON.stringify(q))}`, { signal })).json();
@@ -1082,6 +1090,7 @@ function fixValhalla(rt) {
 // numbered roads (A/B roads, motorways), so the default is the route with the least distance
 // on unnumbered roads, as long as it isn't much slower. The others stay as alternatives.
 const LANE_COST = 0.05;   // seconds added per metre of unnumbered road when ranking (about 50 s a km)
+const avoidLanes = () => !!window.viRouteOpts?.().lanes;   // Settings "Avoid back lanes": rank much harder
 function minorDist(r) {
   // skip the first and last steps: getting out of and into the street at each end is the same on every route
   return r.steps.slice(1, -1).reduce((d, st) => d + (st.ref || /roundabout|rotary/.test(st.maneuver?.type) ? 0 : st.distance), 0);
@@ -1090,8 +1099,9 @@ function mainRoadsFirst(rs) {
   if (rs.length < 2 || S.profile !== 'car') return rs;
   const fastest = Math.min(...rs.map(r => r.dur));
   rs.forEach(r => { r.lanes = minorDist(r); });
-  const ok = rs.filter(r => r.dur <= fastest * 1.25 + 60);   // never default to anything much slower
-  const best = ok.reduce((a, b) => (b.dur + b.lanes * LANE_COST < a.dur + a.lanes * LANE_COST ? b : a));
+  const hard = avoidLanes(), cost = hard ? LANE_COST * 4 : LANE_COST;
+  const ok = rs.filter(r => r.dur <= fastest * (hard ? 1.5 : 1.25) + (hard ? 180 : 60));   // never default to anything much slower
+  const best = ok.reduce((a, b) => (b.dur + b.lanes * cost < a.dur + a.lanes * cost ? b : a));
   const leastLanes = Math.min(...rs.map(r => r.lanes));
   rs.forEach(r => { r.main = rs.length > 1 && r.lanes === leastLanes && r.lanes < Math.max(...rs.map(x => x.lanes)) - 500; });
   return [best, ...rs.filter(r => r !== best)];
@@ -1995,7 +2005,12 @@ if (PC) {
   $('chips').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) chipSearch(+b.dataset.i); });
 }
 
-window.__vimap = { S, map, mini, ringSvg, isRouted: ll => !!((S.dest && haversine(S.dest.ll, ll) < 4) || S.stops.some(st => haversine(st.ll, ll) < 4)), onPos, PC, T, setDest, clearRoute, route, addStop, removeStop, beginAddStop, cancelAddStop, BLIP_COLOURS, openDialog, setFollow, saveBlips, BLIP_TYPES, blipSvg,
+// a route option changed in Settings: ask again for the driving route on screen
+function routeOptsChanged() {
+  if (!S.dest || S.profile !== 'car') return;
+  route().then(() => { if (S.route && (PC || !S.navActive)) fitRoute(); });
+}
+window.__vimap = { routeOptsChanged, S, map, mini, ringSvg, isRouted: ll => !!((S.dest && haversine(S.dest.ll, ll) < 4) || S.stops.some(st => haversine(st.ll, ll) < 4)), onPos, PC, T, setDest, clearRoute, route, addStop, removeStop, beginAddStop, cancelAddStop, BLIP_COLOURS, openDialog, setFollow, saveBlips, BLIP_TYPES, blipSvg,
   doSearch, searchPlaces, hideResults, paintResults, setResults: r => { results = r; selIdx = -1; }, quickList, categorySearch, CHIPS, searchCentre,
   haversine, fmtDist, fmtTime, toast, esc, remember, getRecents: () => recents, OVERPASS, startNav, stepText, setProfile, modeTimes, setCamMode, fitRoute, openPicker, net, limTiles, probe };   // handy for debugging in the console
 })();

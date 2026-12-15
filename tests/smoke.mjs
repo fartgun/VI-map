@@ -377,8 +377,8 @@ async function checkCarRouter(browser, origin) {
   const val = { code: 'Ok', routes: [
     rt(434, [step('Ceri Avenue', 'depart', 100), step('Victoria Road West', 'turn', 3200, {}), step('Gronant Road', 'turn', 500), step('', 'arrive', 0)]),
     rt(432, [step('Ceri Avenue', 'depart', 100), step('Ffordd Penrhwylfa', 'roundabout', 19, { exit: 1 }), step('Ffordd Penrhwylfa', 'exit roundabout', 676, { bearing_after: 149 }), step('Ffordd Isa; Isa Road', 'end of road', 1200), step('', 'arrive', 0)])] };
-  let valhallaUp = true, osrm = 0, valhalla = 0;
-  await ctx.route(/valhalla1\.openstreetmap\.de/, route => { valhalla++; return valhallaUp
+  let valhallaUp = true, osrm = 0, valhalla = 0, lastQ = null;
+  await ctx.route(/valhalla1\.openstreetmap\.de/, route => { valhalla++; lastQ = JSON.parse(new URL(route.request().url()).searchParams.get('json')); return valhallaUp
     ? route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(val) })
     : route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, body: '' }); });
   await ctx.route(/routing\.openstreetmap\.de/, route => { if (/routed-car/.test(route.request().url())) osrm++;
@@ -398,6 +398,15 @@ async function checkCarRouter(browser, origin) {
   if (got.rb && (Math.round(got.rb.distance) !== 695 || got.rb.maneuver.bearing_after !== 149)) problems.push(`joined roundabout step wrong (${got.rb.distance} m, bearing ${got.rb.maneuver.bearing_after})`);
   if (got.isa !== 'Ffordd Isa') problems.push(`road with two names not trimmed (got "${got.isa}")`);
   if (osrm) problems.push('asked OSRM for a car route while Valhalla was working');
+  if (lastQ?.costing_options) problems.push('route options sent with every setting off');
+  // Settings > Navigation preferences: turning on "Avoid tolls" and "Avoid back lanes" re-asks with them
+  lastQ = null;
+  await page.evaluate(() => { window.viSettings(); for (const id of ['setAvoidTolls', 'setAvoidLanes']) { const el = document.getElementById(id); el.checked = true; el.dispatchEvent(new Event('change')); } });
+  await page.waitForTimeout(600);
+  const co = lastQ?.costing_options?.auto || {};
+  if (co.use_tolls !== 0 || co.use_living_streets !== 0) problems.push(`avoid settings not sent to Valhalla (${JSON.stringify(co)})`);
+  const shown = await page.evaluate(() => { const r = document.getElementById('setRouteOpts'); return !!r && r.offsetParent !== null && !!r.closest('#settingsSheet'); });
+  if (!shown) problems.push('Navigation preferences not shown in Settings on PC');
   valhallaUp = false;
   const fb = await page.evaluate(async b => { const v = window.__vimap; await v.setDest([b[0] + 0.001, b[1]], 'Home 2'); return v.S.route?.steps[0]?.name; }, b);
   if (fb !== 'OSRM Road' || !osrm) problems.push(`no OSRM fallback with Valhalla down (got "${fb}", ${osrm} OSRM calls)`);
@@ -805,7 +814,7 @@ if (!LIVE) {
   console.log(mr.length ? `FAIL  main roads\n      ${mr.join('\n      ')}` : 'ok    main roads (default route sticks to A/B roads)');
   failed += mr.length ? 1 : 0;
   let cr; try { cr = await checkCarRouter(browser, origin); } catch (e) { cr = [`test crashed: ${e.message.split('\n')[0]}`]; }
-  console.log(cr.length ? `FAIL  car router\n      ${cr.join('\n      ')}` : 'ok    car router (Valhalla routes, roundabouts joined, OSRM when Valhalla is down)');
+  console.log(cr.length ? `FAIL  car router\n      ${cr.join('\n      ')}` : 'ok    car router (Valhalla routes, roundabouts joined, avoid settings sent, OSRM when Valhalla is down)');
   failed += cr.length ? 1 : 0;
   let tc; try { tc = await checkTurnCamera(browser, origin); } catch (e) { tc = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(tc.length ? `FAIL  turn camera\n      ${tc.join('\n      ')}` : 'ok    turn camera (leans toward the turn and zooms in at the lights)');
