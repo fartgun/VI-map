@@ -165,7 +165,7 @@ function makeStyle(theme, mini) {
   const name = ['coalesce', ['get', 'name:latin'], ['get', 'name']];
   const txt = theme.upper ? ['upcase', name] : name;
   const big = theme.upper || theme.px;   // narrow display fonts (Bebas Neue, Jersey 10) need bigger text
-  const cap = theme.px ? { 'line-cap': 'square', 'line-join': 'miter' } : { 'line-cap': 'round', 'line-join': 'round' };
+  const cap = { 'line-cap': 'round', 'line-join': 'round' };   // round in every style so road joins stay flush
   const road = (id, classes, minzoom, color, casing, width) => {
     const out = [];
     if (casing) out.push({ id: id + '-case', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom,
