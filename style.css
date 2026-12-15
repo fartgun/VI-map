@@ -759,6 +759,7 @@ body.phone.searching #trip{display:none!important}
 body[data-ui=gta] .stopChip i{color:#111;font:16px var(--font)}
 .stopChip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .stopChip button{width:30px;height:30px;border-radius:50%;border:0;background:var(--hl);color:var(--ink);cursor:pointer;flex:none}
+.stopChip button.mv{width:26px;background:none;color:var(--dim);display:grid;place-items:center;padding:0}
 .stopAdd{padding:0 16px;cursor:pointer;color:var(--accent)}
 .stopHint{padding:0 14px;font-weight:400;color:var(--dim);max-width:none}
 body[data-ui=gta] .stopChip,body[data-ui=gta] .stopAdd,body[data-ui=gta] .stopHint{font:19px var(--font);letter-spacing:.03em}
@@ -768,6 +769,10 @@ body[data-ui=gta] .stopChip,body[data-ui=gta] .stopAdd,body[data-ui=gta] .stopHi
 body[data-ui=gta] .dft .dot.n{color:#111;font:15px var(--font)}
 .dft .row.stop .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dft .row.stop .rm{width:30px;height:30px;border-radius:50%;border:0;background:var(--hl);color:var(--ink);cursor:pointer}
+.dft .row.stop .rm+.rm{margin-left:4px}
+.dft .row.stop .rm{display:grid;place-items:center;padding:0}
+.dft .row.stop .rm:disabled{opacity:.35;cursor:default}
+.dft .dbest{margin:4px 0 2px 26px;border:0;background:none;color:var(--accent);font:600 13px Inter,sans-serif;cursor:pointer;padding:4px 0}
 #dirStopIn{flex:1;height:38px;border-radius:8px;border:1.5px solid var(--accent);background:transparent;color:var(--ink);padding:0 10px;font:16px var(--font);outline:none}
 #dirStopRes{position:absolute;left:24px;right:0;top:100%;z-index:3;list-style:none;margin:0;padding:0;background:var(--panel);border-radius:8px;box-shadow:var(--shadow);max-height:280px;overflow-y:auto}
 

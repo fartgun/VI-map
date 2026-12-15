@@ -293,6 +293,70 @@ async function checkStops(browser, origin) {
   return problems;
 }
 
+// Stops get route choices (each leg asked on its own), can be moved earlier/later (the last one
+// swaps with the destination), "Best order" uses Valhalla's optimiser, and with a TomTom key the
+// route keeps off closed roads, which are drawn on the map. Mocked only.
+async function checkStopsPlus(browser, origin) {
+  const problems = [];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London' });
+  await mockNetwork(ctx, origin, new Set());
+  await ctx.addInitScript(() => { try { localStorage.setItem('vimap.family.v1', '"standard"'); localStorage.setItem('vimap.view.v1', JSON.stringify({ c: [-3.4074, 53.3366], z: 14 })); } catch {} });
+  const A = [-3.43, 53.333], B = [-3.415, 53.336], C = [-3.40, 53.337], D = [-3.39, 53.334];
+  let lastQ = null, tomtom = 0;
+  await ctx.route(/valhalla1\.openstreetmap\.de\/optimized_route/, route => {
+    const n = JSON.parse(new URL(route.request().url()).searchParams.get('json')).locations.length;
+    const order = [0, ...Array.from({ length: n - 2 }, (_, k) => n - 2 - k), n - 1];   // stops reversed
+    return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ trip: { locations: order.map(original_index => ({ original_index })) } }) });
+  });
+  await ctx.route(/valhalla1\.openstreetmap\.de\/route/, route => {
+    lastQ = JSON.parse(new URL(route.request().url()).searchParams.get('json'));
+    const pts = lastQ.locations.map(l => [l.lon, l.lat]);
+    const one = (dur, via) => { const legs = pts.slice(1).map((p, i) => ({ duration: dur, distance: 800, steps: [
+      { name: via, ref: dur < 70 ? undefined : 'A548', distance: 800, duration: dur, maneuver: { type: 'depart', modifier: 'straight', location: pts[i] }, geometry: { type: 'LineString', coordinates: [pts[i], p] } },
+      { name: via, distance: 0, duration: 0, maneuver: { type: 'arrive', modifier: 'straight', location: p }, geometry: { type: 'LineString', coordinates: [p, p] } }] }));
+      return { duration: dur * legs.length, distance: 800 * legs.length, geometry: { type: 'LineString', coordinates: pts }, legs }; };
+    const routes = lastQ.alternates ? [one(60, 'Lane'), one(90, 'Main')] : [one(60, 'Lane')];
+    return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes }) });
+  });
+  await ctx.route(/api\.tomtom\.com/, route => { tomtom++; return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ incidents: [
+    { type: 'Feature', geometry: { type: 'LineString', coordinates: [[-3.420, 53.3365], [-3.417, 53.3366], [-3.414, 53.3367]] }, properties: { iconCategory: 8, events: [{ description: 'Closed' }], from: 'Sandy Lane', to: 'Bridge Road' } },
+    { type: 'Feature', geometry: { type: 'Point', coordinates: [-3.41, 53.33] }, properties: { iconCategory: 6 } }] }) }); });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
+  await page.goto(origin + '/index.html', { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.viPlace && !!window.__vimap?.map?.getLayer('route-line'), null, { timeout: 20000 });
+  await page.evaluate(async ([A, B, C, D]) => { const v = window.__vimap; v.S.from = { ll: A, name: 'Start' }; await v.setDest(D, 'End'); v.addStop(B, 'One'); v.addStop(C, 'Two'); }, [A, B, C, D]);
+  await page.waitForTimeout(800);
+  const alts = await page.evaluate(() => ({ n: window.__vimap.S.alts?.length, legs: window.__vimap.S.route?.legs?.length, chips: document.getElementById('altListPc')?.hidden }));
+  if (alts.n !== 2 || alts.legs !== 3) problems.push(`with stops expected 2 route choices of 3 legs, got ${alts.n} of ${alts.legs}`);
+  if (alts.chips) problems.push('route choice buttons hidden with stops');
+  // move "Two" earlier, then make the last stop the destination
+  await page.click('#dirStops [data-mv="1"][data-d="-1"]'); await page.waitForTimeout(500);
+  let order = await page.evaluate(() => [...window.__vimap.S.stops.map(s => s.name), window.__vimap.S.dest.name]);
+  if (order.join() !== 'Two,One,End') problems.push(`move earlier gave ${order}`);
+  await page.click('#dirStops [data-mv="1"][data-d="1"]'); await page.waitForTimeout(500);
+  order = await page.evaluate(() => [...window.__vimap.S.stops.map(s => s.name), window.__vimap.S.dest.name]);
+  if (order.join() !== 'Two,End,One') problems.push(`moving the last stop later should swap it with the destination, got ${order}`);
+  await page.click('#dirStops [data-best]'); await page.waitForTimeout(600);
+  order = await page.evaluate(() => window.__vimap.S.stops.map(s => s.name));
+  if (order.join() !== 'End,Two') problems.push(`Best order didn't reorder the stops (got ${order})`);
+  await page.screenshot({ path: path.join(OUT, 'stops-reorder-pc.png') });
+  if (tomtom) problems.push('asked TomTom without a key');
+  // TomTom key: closed road avoided and drawn
+  await page.evaluate(() => { window.viSettings(); const k = document.getElementById('setTKey'); k.value = 'test-key'; k.dispatchEvent(new Event('change')); document.getElementById('setClose').click(); });
+  await page.waitForTimeout(800);
+  const ex = lastQ?.exclude_locations || [];
+  if (!tomtom) problems.push('TomTom not asked with a key set');
+  if (ex.length < 2 || ex.some(p => p.lon < -3.4199 || p.lon > -3.4141)) problems.push(`closed road not sent to Valhalla properly (${JSON.stringify(ex)})`);
+  const drawn = await page.evaluate(() => window.__vimap.map.getSource('closures')?._data?.features?.length);
+  if (drawn !== 1) problems.push(`closure not drawn on the map (${drawn} lines; lane closures must be ignored)`);
+  const before = tomtom;
+  await page.evaluate(() => window.__vimap.route()); await page.waitForTimeout(300);
+  if (tomtom !== before) problems.push('TomTom asked again within 10 minutes for the same area');
+  await ctx.close();
+  return problems;
+}
+
 // Place cards must find opening hours even when Nominatim matches an object without them
 // or the first Overpass server is down, and must say "Couldn't check" (not "Not listed")
 // when nothing answers. Mocked only.
@@ -810,6 +874,9 @@ if (!LIVE) {
   let st; try { st = await checkStops(browser, origin); } catch (e) { st = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(st.length ? `FAIL  stops\n      ${st.join('\n      ')}` : 'ok    stops (kept when changing destination, right-click adds a stop)');
   failed += st.length ? 1 : 0;
+  let s2; try { s2 = await checkStopsPlus(browser, origin); } catch (e) { s2 = [`test crashed: ${e.message.split('\n')[0]}`]; }
+  console.log(s2.length ? `FAIL  stops: choices, order, closures\n      ${s2.join('\n      ')}` : 'ok    stops: choices, order, closures (route choices with stops, reorder, best order, TomTom closures avoided)');
+  failed += s2.length ? 1 : 0;
   let mr; try { mr = await checkMainRoads(browser, origin); } catch (e) { mr = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(mr.length ? `FAIL  main roads\n      ${mr.join('\n      ')}` : 'ok    main roads (default route sticks to A/B roads)');
   failed += mr.length ? 1 : 0;

@@ -259,6 +259,14 @@ function ensureExtras(m, big) {
     m.on('mouseenter', 'route-alts', () => m.getCanvas().style.cursor = 'pointer');
     m.on('mouseleave', 'route-alts', () => m.getCanvas().style.cursor = '');
   }
+  if (big) {
+    // road closures from TomTom (Settings): red and white dashes, like the barriers
+    m.addSource('closures', { type: 'geojson', data: closureData() });
+    m.addLayer({ id: 'closure-case', type: 'line', source: 'closures', layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 9] } }, before);
+    m.addLayer({ id: 'closure-line', type: 'line', source: 'closures', layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': '#e0262b', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 9], 'line-dasharray': [1.2, 1] } }, before);
+  }
   // where you've already been on this trip: a faded trail under the route, kept through reroutes
   m.addSource('route-done', { type: 'geojson', data: trailData() });
   m.addLayer({ id: 'route-done-case', type: 'line', source: 'route-done',
@@ -939,6 +947,35 @@ function addStop(ll, name) {
 function removeStop(i) {
   S.stops.splice(i, 1); window.viFx?.('clear'); renderStops(); rerouteStops();
 }
+const MV_ICON = { up: 'M11 20V8.8l-4.6 4.6L5 12l7-7 7 7-1.4 1.4L13 8.8V20z', down: 'M13 4v11.2l4.6-4.6L19 12l-7 7-7-7 1.4-1.4 4.6 4.6V4z',
+  left: 'M15.4 5.4L14 4l-8 8 8 8 1.4-1.4L8.8 12z', right: 'M8.6 5.4L10 4l8 8-8 8-1.4-1.4 6.6-6.6z' };
+const mvSvg = k => `<svg viewBox="0 0 24 24" width="18" height="18"><path d="${MV_ICON[k]}" fill="currentColor"/></svg>`;
+// Reorder: a stop moves one place earlier or later; moving the last stop later swaps it with the destination
+function moveStop(i, d) {
+  if (!S.dest) return;
+  const all = [...S.stops, { ll: S.dest.ll, name: S.dest.name }], j = i + d;
+  if (i < 0 || j < 0 || j >= all.length) return;
+  [all[i], all[j]] = [all[j], all[i]];
+  const last = all.pop(); S.stops = all; window.viFx?.('select');
+  if (last.ll !== S.dest.ll) setDest(last.ll, last.name, true);
+  else { renderStops(); rerouteStops(); }
+}
+// Best order: Valhalla works out the quickest order for the stops; start and destination stay put
+async function bestOrder() {
+  const origin = (PC && S.from) ? S.from.ll : S.pos;
+  if (!S.dest || !origin || S.stops.length < 2) return;
+  toast('Working out the best order...');
+  try {
+    const q = { locations: [origin, ...S.stops.map(s => s.ll), S.dest.ll].map(p => ({ lon: +p[0].toFixed(6), lat: +p[1].toFixed(6) })), costing: 'auto', directions_type: 'none' };
+    const j = await (await fetch(`${VALHALLA.replace(/route$/, 'optimized_route')}?json=${encodeURIComponent(JSON.stringify(q))}`)).json();
+    const order = (j.trip?.locations || []).map(l => l.original_index).slice(1, -1);
+    if (order.length !== S.stops.length || order.some(k => !(k >= 1 && k <= S.stops.length))) throw new Error('bad order');
+    const same = order.every((k, n) => k === n + 1);
+    if (same) { toast('Your stops are already in the best order.'); return; }
+    S.stops = order.map(k => S.stops[k - 1]); window.viFx?.('select');
+    renderStops(); rerouteStops(); toast('Stops put in the quickest order.');
+  } catch (e) { toast('Could not work out the order. Try again in a moment.'); }
+}
 function rerouteStops() {
   if (!S.dest) return;
   route().then(() => { if (S.route && (PC || !S.navActive)) fitRoute(); });
@@ -961,13 +998,18 @@ const stopBar = document.createElement('div'); stopBar.id = 'stopBar'; document.
 function paintStopBar() {
   if (PC) return;
   const t = T();
-  stopBar.innerHTML = S.stops.map((st, i) => `<span class="stopChip"><i style="background:${legColour(i, t)}">${i + 1}</i><b>${esc(st.name)}</b><button data-rm="${i}" aria-label="Remove stop">&#10005;</button></span>`).join('') +
+  stopBar.innerHTML = (S.stops.length >= 2 && !S.addingStop ? '<button class="stopAdd" data-best="1">Best order</button>' : '') + S.stops.map((st, i) => `<span class="stopChip"><i style="background:${legColour(i, t)}">${i + 1}</i><b>${esc(st.name)}</b>` +
+      (i ? `<button data-mv="${i}" data-d="-1" class="mv" aria-label="Move earlier">${mvSvg('left')}</button>` : '') +
+      `<button data-mv="${i}" data-d="1" class="mv" aria-label="${i === S.stops.length - 1 ? 'Make this the destination' : 'Move later'}">${mvSvg('right')}</button>` +
+      `<button data-rm="${i}" aria-label="Remove stop">&#10005;</button></span>`).join('') +
     (S.addingStop ? '<span class="stopHint">Search or tap a place for the stop</span><button class="stopAdd" data-cancel="1">Cancel</button>'
       : `<button class="stopAdd" data-add="1">+ ${S.stops.length ? 'Stop' : 'Add stop'}</button>`);
   if (!S.addingStop) $('search').placeholder = 'Search anywhere';
 }
 stopBar.addEventListener('click', e => {
   const rm = e.target.closest('[data-rm]'); if (rm) { removeStop(+rm.dataset.rm); return; }
+  const mv = e.target.closest('[data-mv]'); if (mv) { moveStop(+mv.dataset.mv, +mv.dataset.d); return; }
+  if (e.target.closest('[data-best]')) { bestOrder(); return; }
   if (e.target.closest('[data-add]')) beginAddStop();
   if (e.target.closest('[data-cancel]')) cancelAddStop();
 });
@@ -1020,7 +1062,7 @@ async function route() {
     const pts = [origin, ...S.stops.map(s => s.ll), S.dest.ll].map(p => `${p[0]},${p[1]}`).join(';');
     const url = `${ROUTERS[S.profile]}${pts}?overview=full&geometries=geojson&steps=true${alts}${brg}`;
     const j = S.profile === 'car'
-      ? await carRoute([origin, ...S.stops.map(s => s.ll), S.dest.ll], { alts: !!alts, heading: moving ? S.heading : null, signal: routeAbort.signal, fallback: url })
+      ? await carRoute([origin, ...S.stops.map(s => s.ll), S.dest.ll], { alts: true, heading: moving ? S.heading : null, signal: routeAbort.signal, fallback: url })
       : await (await fetch(url, { signal: routeAbort.signal })).json();
     setOffline(false);
     if (j.code !== 'Ok' || !j.routes?.length) { if (!S.route) toast('No route found to there.'); return; }
@@ -1042,7 +1084,16 @@ async function route() {
   finally { clearTimeout(tm); S.routing = false; }
 }
 // Car route from Valhalla in OSRM format; any failure (server down, no route, bad answer) asks OSRM instead.
-async function carRoute(ll, { alts = false, heading = null, overview = true, signal, fallback } = {}) {
+async function carRoute(ll, { alts = false, heading = null, overview = true, signal, fallback, closed, valhallaOnly } = {}) {
+  if (closed === undefined) closed = await closuresNear(ll, signal);
+  // With stops, Valhalla only gives one route. Ask for each leg on its own (with alternatives)
+  // and put the legs back together, so stops get route choices and the main-roads ranking too.
+  if (alts && ll.length > 2) {
+    try {
+      const legs = await Promise.all(ll.slice(1).map((p, i) => carRoute([ll[i], p], { alts: true, heading: i ? null : heading, signal, closed, valhallaOnly: true })));
+      if (legs.every(j => j?.code === 'Ok' && j.routes?.length)) return { code: 'Ok', routes: joinLegs(legs) };
+    } catch (e) { if (e.name === 'AbortError') throw e; }
+  }
   const q = {
     locations: ll.map((p, i) => Object.assign({ lon: +p[0].toFixed(6), lat: +p[1].toFixed(6) }, i === 0 && heading != null ? { heading: Math.round(heading), heading_tolerance: 60 } : {})),
     costing: 'auto', format: 'osrm', shape_format: 'geojson', units: 'kilometers',
@@ -1056,13 +1107,102 @@ async function carRoute(ll, { alts = false, heading = null, overview = true, sig
   if (o.unpaved) co.exclude_unpaved = true;
   if (o.lanes) Object.assign(co, { use_living_streets: 0, use_tracks: 0, service_penalty: 60 });
   if (Object.keys(co).length) q.costing_options = { auto: co };
+  if (closed?.length) q.exclude_locations = closed;   // points on closed roads (TomTom, Settings)
   if (!overview) Object.assign(q, { directions_type: 'none' });
   try {
     const j = await (await fetch(`${VALHALLA}?json=${encodeURIComponent(JSON.stringify(q))}`, { signal })).json();
     if (j.code === 'Ok' && j.routes?.length) { j.routes.forEach(fixValhalla); return j; }
   } catch (e) { if (e.name === 'AbortError') throw e; }
-  const url = fallback || `${ROUTERS.car}${ll.map(p => `${p[0]},${p[1]}`).join(';')}?overview=false`;
+  if (valhallaOnly) return null;
+  const url = fallback || `${ROUTERS.car}${ll.map(p => `${p[0]},${p[1]}`).join(';')}?` + (overview ? 'overview=full&geometries=geojson&steps=true' : 'overview=false');
   return (await fetch(url, { signal })).json();
+}
+// ---------- road closures (optional) ----------
+// With a free TomTom key in Settings, each car route first asks TomTom for roads closed right now
+// around the trip, and Valhalla is told to keep off them. OSM-tagged closures are always obeyed.
+const TT_CLOSED = 8;   // TomTom iconCategory: road closed
+const closeCache = new Map();
+S.closures = [];
+function closureData() {
+  return { type: 'FeatureCollection', features: (S.route && S.closures || []).map(c => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: c.line }, properties: { d: c.desc } })) };
+}
+function ttUsage(add = 0) {   // free tier is 2,500 incident requests a month; stop at 2,400
+  const m = new Date().toISOString().slice(0, 7), u = store.get('vimap.ttuse.v1', {});
+  const n = (u.m === m ? u.n : 0) + add; if (add) store.set('vimap.ttuse.v1', { m, n }); return n;
+}
+async function closuresNear(ll, signal) {
+  const key = window.viRouteOpts?.().tomtom;
+  const done = list => { S.closures = list; map.getSource('closures')?.setData(closureData()); return list.flatMap(c => c.pts).slice(0, 50); };
+  if (!key) return done([]);
+  // the trip's box plus about 2 km, snapped to a 0.05 degree grid so nearby trips share a lookup
+  const g = 0.05, lon = ll.map(p => p[0]), lat = ll.map(p => p[1]);
+  const bb = [Math.floor((Math.min(...lon) - 0.03) / g) * g, Math.floor((Math.min(...lat) - 0.02) / g) * g,
+    Math.ceil((Math.max(...lon) + 0.03) / g) * g, Math.ceil((Math.max(...lat) + 0.02) / g) * g].map(v => +v.toFixed(2));
+  const km2 = (bb[2] - bb[0]) * 111 * Math.cos(bb[1] * Math.PI / 180) * (bb[3] - bb[1]) * 111;
+  if (km2 > 9500) return done([]);   // TomTom's limit is 10,000 km2 a request; long trips go without
+  const ck = bb.join(), hit = closeCache.get(ck);
+  if (hit && Date.now() - hit.t < 10 * 60e3) return done(hit.list);
+  if (ttUsage() >= 2400) return done(hit?.list || []);
+  if (inflight.has(ck)) { try { return done(await inflight.get(ck)); } catch { return done(hit?.list || []); } }
+  const p = fetchClosures(key, ck, signal, hit); inflight.set(ck, p);
+  try { return done(await p); } finally { inflight.delete(ck); }
+}
+const inflight = new Map();
+async function fetchClosures(key, ck, signal, hit) {
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 4000);
+  const stop = () => ctl.abort(); signal?.addEventListener('abort', stop);
+  try {
+    const fields = '{incidents{type,geometry{type,coordinates},properties{iconCategory,events{description},from,to}}}';
+    const url = `https://api.tomtom.com/traffic/services/5/incidentDetails?key=${encodeURIComponent(key)}&bbox=${ck}&fields=${encodeURIComponent(fields)}&language=en-GB&categoryFilter=${TT_CLOSED}&timeValidityFilter=present`;
+    const r = await fetch(url, { signal: ctl.signal }); ttUsage(1);
+    if (!r.ok) throw new Error('tomtom ' + r.status);
+    const j = await r.json();
+    const list = (j.incidents || []).filter(f => f.properties?.iconCategory === TT_CLOSED).map(f => {
+      const c = f.geometry?.type === 'LineString' ? f.geometry.coordinates : f.geometry?.type === 'Point' ? [f.geometry.coordinates, f.geometry.coordinates] : [];
+      return { line: c, desc: [f.properties.events?.[0]?.description || 'Road closed', f.properties.from && f.properties.to ? `${f.properties.from} to ${f.properties.to}` : ''].filter(Boolean).join(': '), pts: closedPts(c) };
+    }).filter(c => c.line.length);
+    closeCache.set(ck, { t: Date.now(), list });
+    return list;
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    return hit?.list || [];   // TomTom down or slow: route without it
+  } finally { clearTimeout(tm); signal?.removeEventListener('abort', stop); }
+}
+// points along a closed road for Valhalla to avoid: one every 60 m, keeping clear of the ends so a
+// side street at the junction isn't blocked too. A very short closure gets its middle point.
+function closedPts(c) {
+  const out = []; let total = 0;
+  for (let i = 1; i < c.length; i++) total += haversine(c[i - 1], c[i]);
+  if (total < 1) return c.length ? [{ lon: c[0][0], lat: c[0][1] }] : [];
+  const marks = []; if (total < 70) marks.push(total / 2); else for (let d = 30; d <= total - 30; d += 60) marks.push(d);
+  let run = 0, m = 0;
+  for (let i = 1; i < c.length && m < marks.length; i++) {
+    const seg = haversine(c[i - 1], c[i]);
+    while (m < marks.length && marks[m] <= run + seg) {
+      const f = seg ? (marks[m] - run) / seg : 0;
+      out.push({ lon: +(c[i - 1][0] + (c[i][0] - c[i - 1][0]) * f).toFixed(6), lat: +(c[i - 1][1] + (c[i][1] - c[i - 1][1]) * f).toFixed(6) }); m++;
+    }
+    run += seg;
+  }
+  return out.length ? out : [{ lon: c[Math.floor(c.length / 2)][0], lat: c[Math.floor(c.length / 2)][1] }];
+}
+// Stops: put per-leg routes back together. Up to 3 whole routes: each leg's best by the main-roads
+// ranking, each leg's first choice (fastest), then each leg's 2nd and 3rd choices.
+function joinLegs(legs) {
+  const cost = avoidLanes() ? LANE_COST * 4 : LANE_COST;
+  const mainBest = legs.map(j => j.routes.reduce((b, r, k) => {
+    const sc = r.duration + minorDist({ steps: r.legs[0].steps }) * cost;
+    return sc < b.sc ? { k, sc } : b; }, { k: 0, sc: Infinity }).k);
+  const seen = new Set(), out = [];
+  for (const ks of [mainBest, legs.map(() => 0), legs.map(() => 1), legs.map(() => 2)]) {
+    const rs = ks.map((k, i) => legs[i].routes[Math.min(k, legs[i].routes.length - 1)]);
+    const key = rs.map((r, i) => legs[i].routes.indexOf(r)).join();
+    if (seen.has(key)) continue; seen.add(key);
+    out.push({ duration: rs.reduce((a, r) => a + r.duration, 0), distance: rs.reduce((a, r) => a + r.distance, 0),
+      geometry: { type: 'LineString', coordinates: rs.flatMap((r, i) => r.geometry.coordinates.slice(i ? 1 : 0)) },
+      legs: rs.map(r => r.legs[0]) });
+  }
+  return out.slice(0, 3);
 }
 // Valhalla splits a roundabout into "enter" and "exit roundabout" steps; OSRM (which the
 // rest of the app expects) gives one step from the entry to the exit road. Also keep only the
@@ -1158,7 +1298,7 @@ function paintAlts() {
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-alt]'); if (b) pickAlt(+b.dataset.alt); });
 function drawRoute() {
-  map.getSource('route-alts')?.setData(altData()); paintAlts();
+  map.getSource('route-alts')?.setData(altData()); map.getSource('closures')?.setData(closureData()); paintAlts();
   const d = routeData();
   const t = trailData();
   [map, mini].forEach(m => { m.getSource('route')?.setData(d); m.getSource('route-done')?.setData(t); });
@@ -1235,7 +1375,11 @@ attachPlaceBox($('dirToIn'), $('dirToRes'), true, r => {
 function renderDirStops() {
   const box = $('dirStops'); if (!box) return;
   const t = T();
-  box.innerHTML = S.stops.map((st, i) => `<div class="row stop"><i class="dot n" style="background:${legColour(i, t)}">${i + 1}</i><span class="nm">${esc(st.name)}</span><button data-rm="${i}" class="rm" aria-label="Remove stop">&#10005;</button></div>`).join('') +
+  box.innerHTML = S.stops.map((st, i) => `<div class="row stop"><i class="dot n" style="background:${legColour(i, t)}">${i + 1}</i><span class="nm">${esc(st.name)}</span>` +
+      `<button data-mv="${i}" data-d="-1" class="rm" aria-label="Move up" title="Move up"${i ? '' : ' disabled'}>${mvSvg('up')}</button>` +
+      `<button data-mv="${i}" data-d="1" class="rm" aria-label="Move down" title="${i === S.stops.length - 1 ? 'Swap with the destination' : 'Move down'}">${mvSvg('down')}</button>` +
+      `<button data-rm="${i}" class="rm" aria-label="Remove stop">&#10005;</button></div>`).join('') +
+    (S.stops.length >= 2 && !S.addingStop ? '<button class="dbest" data-best="1">Best order for my stops</button>' : '') +
     (S.addingStop ? '<div class="row from"><i class="dot"></i><input id="dirStopIn" placeholder="Add a stop" autocomplete="off" spellcheck="false"><ul id="dirStopRes" class="dres"></ul></div>' : '');
   $('dirAddStop').hidden = !S.dest || S.addingStop;
   if (S.addingStop) {
@@ -1244,7 +1388,11 @@ function renderDirStops() {
   }
 }
 if (PC) {
-  $('dirStops').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) removeStop(+b.dataset.rm); });
+  $('dirStops').addEventListener('click', e => {
+    const b = e.target.closest('[data-rm]'); if (b) { removeStop(+b.dataset.rm); return; }
+    const mv = e.target.closest('[data-mv]'); if (mv) { moveStop(+mv.dataset.mv, +mv.dataset.d); return; }
+    if (e.target.closest('[data-best]')) bestOrder();
+  });
   $('dirAddStop').onclick = beginAddStop;
 }
 $('dirSwap').onclick = () => {
@@ -2010,7 +2158,7 @@ function routeOptsChanged() {
   if (!S.dest || S.profile !== 'car') return;
   route().then(() => { if (S.route && (PC || !S.navActive)) fitRoute(); });
 }
-window.__vimap = { routeOptsChanged, S, map, mini, ringSvg, isRouted: ll => !!((S.dest && haversine(S.dest.ll, ll) < 4) || S.stops.some(st => haversine(st.ll, ll) < 4)), onPos, PC, T, setDest, clearRoute, route, addStop, removeStop, beginAddStop, cancelAddStop, BLIP_COLOURS, openDialog, setFollow, saveBlips, BLIP_TYPES, blipSvg,
+window.__vimap = { routeOptsChanged, moveStop, bestOrder, S, map, mini, ringSvg, isRouted: ll => !!((S.dest && haversine(S.dest.ll, ll) < 4) || S.stops.some(st => haversine(st.ll, ll) < 4)), onPos, PC, T, setDest, clearRoute, route, addStop, removeStop, beginAddStop, cancelAddStop, BLIP_COLOURS, openDialog, setFollow, saveBlips, BLIP_TYPES, blipSvg,
   doSearch, searchPlaces, hideResults, paintResults, setResults: r => { results = r; selIdx = -1; }, quickList, categorySearch, CHIPS, searchCentre,
   haversine, fmtDist, fmtTime, toast, esc, remember, getRecents: () => recents, OVERPASS, startNav, stepText, setProfile, modeTimes, setCamMode, fitRoute, openPicker, net, limTiles, probe };   // handy for debugging in the console
 })();

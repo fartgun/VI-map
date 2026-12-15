@@ -666,6 +666,12 @@ setS.innerHTML = `<div class="grab"></div>
     ${sw('setAvoidLanes', 'Avoid back lanes', 'Stick to A and B roads, even if it takes a little longer', 'M12 2l9 9-9 11-9-11zm0 3.2L6 11l6 7.4 6-7.4z')}
   </div>
   <p class="set-note">These apply to driving routes.</p>
+  <h4 class="set-h">Road closures (optional)</h4>
+  <div class="set-g">
+    <p>Paste a free TomTom API key to route around roads that are closed right now (roadworks, crashes, events). Get one at developer.tomtom.com, no card needed. Leave empty to use only closures mapped on OpenStreetMap.</p>
+    <input id="setTKey" type="password" placeholder="TomTom API key" autocomplete="off" spellcheck="false">
+    <small id="setTUse"></small>
+  </div>
   <h4 class="set-h gta-only">Game style</h4>
   <div class="det-rows gta-only">
     ${sw('setCross', 'Crosshair', 'Snap to places with a cursor', 'M12 2a10 10 0 110 20 10 10 0 010-20zm0 2.2a7.8 7.8 0 100 15.6 7.8 7.8 0 000-15.6zM11 1h2v5h-2zm0 17h2v5h-2zM1 11h5v2H1zm17 0h5v2h-5z')}
@@ -682,6 +688,9 @@ document.body.appendChild(setS);
 function paintSettings() {
   $('setCamAlerts').checked = !!D.camAlerts; $('setMobCams').checked = !!D.mobCams; $('setCamSound').checked = D.camSound !== false; $('setLimit').checked = D.limit !== false; $('setQuiet').checked = D.quietNav !== false;
   Object.entries(AVOID).forEach(([id, k]) => { $(id).checked = !!D[k]; });
+  const tk = store.get(TT_KEY, ''), tu = store.get('vimap.ttuse.v1', {});
+  $('setTKey').value = tk;
+  $('setTUse').textContent = tk ? `Lookups this month: ${tu.m === new Date().toISOString().slice(0, 7) ? tu.n : 0} of 2,500 free` : '';
   const vo = window.viVoice;
   $('setVoice').checked = !!vo?.on; $('setVoiceBox').hidden = !vo?.supported;
   if (vo) $('setVoiceName').innerHTML = '<option value="">Automatic (British English)</option>' + vo.list().map(v => `<option value="${esc(v.uri)}"${v.uri === vo.voice ? ' selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('');
@@ -706,7 +715,9 @@ $('setVoiceName').onchange = e => window.viVoice?.setVoice(e.target.value);
 $('setVoiceTest').onclick = () => window.viVoice?.test();
 // route options: app.js reads them through viRouteOpts and asks for a new route when one changes
 const AVOID = { setAvoidTolls: 'avoidTolls', setAvoidMotorways: 'avoidMotorways', setAvoidFerries: 'avoidFerries', setAvoidUnpaved: 'avoidUnpaved', setAvoidLanes: 'avoidLanes' };
-window.viRouteOpts = () => ({ tolls: !!D.avoidTolls, motorways: !!D.avoidMotorways, ferries: !!D.avoidFerries, unpaved: !!D.avoidUnpaved, lanes: !!D.avoidLanes });
+const TT_KEY = 'vimap.tomtom.v1';
+window.viRouteOpts = () => ({ tomtom: store.get(TT_KEY, ''), tolls: !!D.avoidTolls, motorways: !!D.avoidMotorways, ferries: !!D.avoidFerries, unpaved: !!D.avoidUnpaved, lanes: !!D.avoidLanes });
+$('setTKey').onchange = e => { store.set(TT_KEY, e.target.value.trim()); paintSettings(); window.__vimap?.routeOptsChanged?.(); };
 Object.entries(AVOID).forEach(([id, k]) => { $(id).onchange = e => { D[k] = e.target.checked; saveD(); window.__vimap?.routeOptsChanged?.(); }; });
 $('setQuiet').onchange = e => { D.quietNav = e.target.checked; saveD(); applyDetails(); };
 $('setLimit').onchange = e => { D.limit = e.target.checked; saveD(); applyDetails(); };
