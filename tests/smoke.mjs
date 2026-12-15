@@ -236,6 +236,19 @@ async function checkSavedPlaces(browser, origin) {
   await page.screenshot({ path: path.join(OUT, 'saved-place-gone.png') });
   const gone = await page.evaluate(() => ({ g: !!window.__vimap.S.blips[0].place.gone, bst: document.querySelector('#map .blip .bst')?.className || '' }));
   if (!gone.g || !/gone/.test(gone.bst)) problems.push('deleted business not marked gone on the blip');
+  // with a Google key the details come from Google, but Google's pin (here 110 m away) must never move the blip:
+  // only the map's own position does. A blip an older version moved to Google's pin goes back.
+  const gll = [ll[0] + 0.0012, ll[1] + 0.0005];
+  await ctx.route(/places\.googleapis\.com\/v1\/places\/G1/, route => route.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({
+    id: 'G1', displayName: { text: 'Test Pizza' }, location: { longitude: gll[0], latitude: gll[1] }, websiteUri: 'https://example.com', businessStatus: 'OPERATIONAL' }) }));
+  mapState = 'live';
+  await page.evaluate(gll => { localStorage.setItem('vimap.google.v1', JSON.stringify({ key: 'test', daily: 30 })); const b = window.__vimap.S.blips[0];
+    b.place.gid = 'G1'; b.place.name = 'Test Pizza'; b.ll = gll.slice(); b.place.ll = gll.slice(); }, gll);
+  c = await openBlip();
+  const pos = await page.evaluate(() => window.__vimap.S.blips[0].ll);
+  if (!/Google Maps/.test(c.link)) problems.push(`Google-linked place should say so (got "${c.link}")`);
+  const off = Math.hypot((pos[0] - ll[0]) * 66500, (pos[1] - ll[1]) * 111300);
+  if (off > 5) problems.push(`blip should sit where the map draws the place, not on Google's pin (${Math.round(off)} m away)`);
   await ctx.close();
   return problems;
 }

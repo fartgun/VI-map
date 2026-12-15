@@ -453,14 +453,18 @@ async function osmById(osm, signal) {
 async function livePlace(b, signal) {
   const pl = b.place, was = pl.name;
   let d = null, state = 'ok', at = null;
+  // the map's own copy (OSM) decides where the blip sits; Google pins can be 100 m off what the map draws
+  let t = pl.osm ? await osmById(pl.osm, signal) : null;
+  if (t && pl.guess && !sameName(t.name, pl.name)) t = null;   // the tile's id didn't point at this place
   if (pl.gid && gCfg().key) {
     const g = await googleById(pl.gid, signal).catch(e => { if (e.name === 'AbortError') throw e; return null; });
     if (g?.gone) state = 'gone';
-    else if (g) { d = g; pl.g = { phone: g.phone, website: g.website, address: g.address, type: g.type, week: g.week }; if (g.hours) pl.hours = g.hours; if (g.name) pl.name = g.name; at = g.ll; }
+    else if (g) { d = g; pl.g = { phone: g.phone, website: g.website, address: g.address, type: g.type, week: g.week }; if (g.hours) pl.hours = g.hours; if (g.name) pl.name = g.name; }
   }
-  if (!d && state !== 'gone') {
-    let t = pl.osm ? await osmById(pl.osm, signal) : null;
-    if (t && pl.guess && !sameName(t.name, pl.name)) t = null;   // the tile's id didn't point at this place
+  if (d) {   // details from Google; still keep the OSM link and its position up to date when we can
+    if (!t && t !== undefined) { const f = await placeTags({ name: pl.name, ll: pl.ll }, signal).catch(e => { if (e.name === 'AbortError') throw e; return undefined; }); if (f && (!f.name || sameName(f.name, pl.name))) t = f; }
+    if (t) { pl.osm = t._osm || pl.osm; delete pl.guess; pl.tags = keepTags(t); at = t._ll; }
+  } else if (state !== 'gone') {
     if (t === undefined) return { state: 'off' };
     if (!t) {   // gone, or never linked: it may have been mapped again, so look for it by name where it was
       const f = await placeTags({ name: pl.name, ll: pl.ll }, signal);
