@@ -7,6 +7,10 @@ const ROUTERS = {
   bike: 'https://routing.openstreetmap.de/routed-bike/route/v1/driving/',
   foot: 'https://routing.openstreetmap.de/routed-foot/route/v1/driving/'
 };
+// Driving uses FOSSGIS Valhalla: it finds the main-road alternatives OSRM never offers and
+// its map data is rebuilt daily. It answers in OSRM's format, so the rest of the app is the same.
+// If it fails we fall back to OSRM for that request.
+const VALHALLA = 'https://valhalla1.openstreetmap.de/route';
 const MODES = [['car', 'Drive'], ['bike', 'Cycle'], ['foot', 'Walk']];
 const MODE_ICON = {
   car: 'M5 11l1.6-4.8A2 2 0 018.5 5h7a2 2 0 011.9 1.2L19 11a2 2 0 012 2v5h-2v2.5h-3.2V18H8.2v2.5H5V18H3v-5a2 2 0 012-2zm2.2 0h9.6l-1.2-3.8H8.4zM6.8 12.8a1.6 1.6 0 100 3.2 1.6 1.6 0 000-3.2zm10.4 0a1.6 1.6 0 100 3.2 1.6 1.6 0 000-3.2z',
@@ -983,8 +987,10 @@ async function modeTimes() {
   timesAbort?.abort(); timesAbort = new AbortController();
   const t = {};
   const pts = [origin, ...S.stops.map(s => s.ll), S.dest.ll].map(p => `${p[0]},${p[1]}`).join(';');
-  await Promise.all(MODES.map(([m]) => fetch(`${ROUTERS[m]}${pts}?overview=false`, { signal: timesAbort.signal })
-    .then(r => r.json()).then(j => { if (j.routes?.[0]) t[m] = j.routes[0].duration; }).catch(() => {})));
+  const ll = [origin, ...S.stops.map(s => s.ll), S.dest.ll];
+  await Promise.all(MODES.map(([m]) => (m === 'car' ? carRoute(ll, { overview: false, signal: timesAbort.signal })
+    : fetch(`${ROUTERS[m]}${pts}?overview=false`, { signal: timesAbort.signal }).then(r => r.json()))
+    .then(j => { if (j.routes?.[0]) t[m] = j.routes[0].duration; }).catch(() => {})));
   document.querySelectorAll('.modeSeg').forEach(el => paintModeSeg(el, t));
 }
 function paintModeSeg(el, t) {
@@ -1013,7 +1019,9 @@ async function route() {
     const alts = !S.stops.length ? '&alternatives=3' : '';   // the router only gives alternatives for a single leg; reroutes ask too so we can pick the main-road one
     const pts = [origin, ...S.stops.map(s => s.ll), S.dest.ll].map(p => `${p[0]},${p[1]}`).join(';');
     const url = `${ROUTERS[S.profile]}${pts}?overview=full&geometries=geojson&steps=true${alts}${brg}`;
-    const r = await fetch(url, { signal: routeAbort.signal }); const j = await r.json();
+    const j = S.profile === 'car'
+      ? await carRoute([origin, ...S.stops.map(s => s.ll), S.dest.ll], { alts: !!alts, heading: moving ? S.heading : null, signal: routeAbort.signal, fallback: url })
+      : await (await fetch(url, { signal: routeAbort.signal })).json();
     setOffline(false);
     if (j.code !== 'Ok' || !j.routes?.length) { if (!S.route) toast('No route found to there.'); return; }
     const mk = rt => ({ coords: rt.geometry.coordinates, dist: rt.distance, dur: rt.duration,
@@ -1032,6 +1040,43 @@ async function route() {
     else if (!S.route) toast('No signal. Try again when you have data.');
   }
   finally { clearTimeout(tm); S.routing = false; }
+}
+// Car route from Valhalla in OSRM format; any failure (server down, no route, bad answer) asks OSRM instead.
+async function carRoute(ll, { alts = false, heading = null, overview = true, signal, fallback } = {}) {
+  const q = {
+    locations: ll.map((p, i) => Object.assign({ lon: +p[0].toFixed(6), lat: +p[1].toFixed(6) }, i === 0 && heading != null ? { heading: Math.round(heading), heading_tolerance: 60 } : {})),
+    costing: 'auto', format: 'osrm', shape_format: 'geojson', units: 'kilometers',
+    alternates: alts && ll.length === 2 ? 2 : 0, banner_instructions: false, voice_instructions: false
+  };
+  if (!overview) Object.assign(q, { directions_type: 'none' });
+  try {
+    const j = await (await fetch(`${VALHALLA}?json=${encodeURIComponent(JSON.stringify(q))}`, { signal })).json();
+    if (j.code === 'Ok' && j.routes?.length) { j.routes.forEach(fixValhalla); return j; }
+  } catch (e) { if (e.name === 'AbortError') throw e; }
+  const url = fallback || `${ROUTERS.car}${ll.map(p => `${p[0]},${p[1]}`).join(';')}?overview=false`;
+  return (await fetch(url, { signal })).json();
+}
+// Valhalla splits a roundabout into "enter" and "exit roundabout" steps; OSRM (which the
+// rest of the app expects) gives one step from the entry to the exit road. Also keep only the
+// first of several names ("Ffordd Isa; Isa Road"), as OSRM does.
+function fixValhalla(rt) {
+  rt.legs?.forEach(l => {
+    const out = [];
+    for (const st of l.steps || []) {
+      if (st.name) st.name = st.name.split(';')[0].trim();
+      const prev = out[out.length - 1];
+      if (st.maneuver?.type === 'exit roundabout' && prev && /roundabout|rotary/.test(prev.maneuver?.type)) {
+        prev.distance += st.distance; prev.duration += st.duration; prev.weight = (prev.weight || 0) + (st.weight || 0);
+        prev.name = st.name; prev.ref = st.ref; prev.maneuver.bearing_after = st.maneuver.bearing_after;
+        if (prev.geometry?.coordinates && st.geometry?.coordinates) prev.geometry.coordinates.push(...st.geometry.coordinates.slice(1));
+        prev.intersections = [...(prev.intersections || []), ...(st.intersections || [])];
+        continue;
+      }
+      out.push(st);
+    }
+    l.steps = out;
+  });
+  return rt;
 }
 // The router happily saves a minute down country lanes. Drivers would rather stay on the
 // numbered roads (A/B roads, motorways), so the default is the route with the least distance

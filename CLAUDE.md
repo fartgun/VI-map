@@ -16,7 +16,7 @@ Owner: Griffin (Prestatyn, North Wales). Drives for Domino's, so phone navigatio
 ## Files
 - `index.html` - markup. Scripts load in order: maplibre (unpkg 4.7.1), pmtiles, `mapstyle.js`, `app.js`, `gta.js`, `places.js`, `voice.js`. Bump the `?v=` numbers on every release.
 - `mapstyle.js` - themes (`THEMES`), `makeStyle()`, POI icon glyphs (`GLYPH`, `BY_SUB`, `BY_CLASS`, `TINT`), Overture buildings source.
-- `app.js` - core: location, follow camera, routing (FOSSGIS OSRM car/bike/foot, alternatives in preview), search (Photon + postcodes.io + Nominatim house names), PC directions panel, blips, picker. Debug handle: `window.__vimap`.
+- `app.js` - core: location, follow camera, routing (driving: FOSSGIS Valhalla in OSRM format, falls back to OSRM; cycle/walk: FOSSGIS OSRM; alternatives in preview), search (Photon + postcodes.io + Nominatim house names), PC directions panel, blips, picker. Debug handle: `window.__vimap`.
 - `gta.js` - Web Audio sounds, crosshair cursor, phone selection card, place clicks.
 - `places.js` - place cards (OSM via Nominatim/Overpass, optional Google Places), Map Details, Settings, speed cameras + alerts, voice search, phone search sheet (Home/Work/Saved/Nearby), app-feel bits.
 - `voice.js` - spoken turn-by-turn (browser speech synthesis), per-style voice settings (`STYLE`), mute button while driving, `window.viSay`/`window.viVoice` for places.js.
@@ -31,7 +31,7 @@ Owner: Griffin (Prestatyn, North Wales). Drives for Domino's, so phone navigatio
 ## Data sources (all free unless noted)
 - Map tiles: OpenFreeMap (`https://tiles.openfreemap.org/planet`, OpenMapTiles schema).
 - 3D buildings: Overture Maps PMTiles (release from `https://stac.overturemaps.org/catalog.json`), falls back to OSM buildings.
-- Routing: `routing.openstreetmap.de/routed-car|routed-bike|routed-foot`.
+- Routing: driving uses `valhalla1.openstreetmap.de/route` (`format: 'osrm'`, `carRoute()` in app.js joins its split roundabout steps; data rebuilt daily, finds main-road alternatives OSRM misses). Cycle/walk and the driving fallback use `routing.openstreetmap.de/routed-car|routed-bike|routed-foot` (data about every 2 days). OSRM and Valhalla both obey access=destination/private.
 - Search: Photon (komoot), postcodes.io, Nominatim (max 1 request/second, only for house-name lookups and place details).
 - Overpass: several mirrors in `OVERPASS` (app.js); some are often down, the app remembers the last one that worked.
 - Mobile speed camera sites: GoSafe (Wales) camera map. No English partnerships yet.

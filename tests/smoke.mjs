@@ -55,6 +55,12 @@ function serve() {
 // OpenMapTiles layer names, so the mocked tile source matches what the styles expect
 const OMT_LAYERS = ['aerodrome_label', 'aeroway', 'boundary', 'building', 'housenumber', 'landcover', 'landuse', 'mountain_peak',
   'park', 'place', 'poi', 'transportation', 'transportation_name', 'water', 'water_name', 'waterway'];
+// the points asked for, from an OSRM URL (lon,lat;lon,lat in the path) or a Valhalla one (?json=)
+function routePts(url) {
+  const u = new URL(url);
+  if (u.searchParams.has('json')) return JSON.parse(u.searchParams.get('json')).locations.map(l => [l.lon, l.lat]);
+  return u.pathname.split('/').pop().split(';').map(p => p.split(',').map(Number));
+}
 const libFile = (pkg, rel) => path.join(HERE, 'node_modules', pkg, rel);
 async function mockNetwork(ctx, origin, seen) {
   await ctx.route('**/*', async route => {
@@ -261,8 +267,8 @@ async function checkStops(browser, origin) {
   await mockNetwork(ctx, origin, new Set());
   await ctx.addInitScript(() => { try { localStorage.setItem('vimap.family.v1', '"standard"'); localStorage.setItem('vimap.view.v1', JSON.stringify({ c: [-3.4074, 53.3366], z: 15 })); } catch {} });
   const A = [-3.42, 53.33], B = [-3.41, 53.335], C = [-3.40, 53.34], D = [-3.395, 53.338];
-  await ctx.route(/routing\.openstreetmap\.de/, route => {
-    const pts = new URL(route.request().url()).pathname.split('/').pop().split(';').map(p => p.split(',').map(Number));
+  await ctx.route(/(routing|valhalla1)\.openstreetmap\.de/, route => {
+    const pts = routePts(route.request().url());
     const legs = pts.slice(1).map((p, i) => ({ duration: 60, distance: 800, steps: [{ name: 'X', distance: 800, duration: 60, maneuver: { type: 'depart', modifier: 'straight', location: pts[i] }, geometry: { type: 'LineString', coordinates: [pts[i], p] } },
       { name: 'X', distance: 0, duration: 0, maneuver: { type: 'arrive', modifier: 'straight', location: p }, geometry: { type: 'LineString', coordinates: [p, p] } }] }));
     return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: [{ duration: 60 * legs.length, distance: 800 * legs.length, geometry: { type: 'LineString', coordinates: pts }, legs }] }) });
@@ -340,7 +346,7 @@ async function checkMainRoads(browser, origin) {
   const rt = (dur, steps) => ({ duration: dur, distance: steps.reduce((d, x) => d + x.distance, 0), geometry: { type: 'LineString', coordinates: [a, b] }, legs: [{ duration: dur, distance: 0, steps }] });
   const lanes = rt(600, [step('High Street', undefined, 200, 'depart'), step('Ffordd Gefn', undefined, 4000), step('Lôn Fach', undefined, 2500), step('Meliden Road', 'A547', 1000), step('', undefined, 0, 'arrive')]);
   const main = rt(690, [step('High Street', undefined, 200, 'depart'), step('Dyserth Road', 'A5151', 5000), step('Meliden Road', 'A547', 3500), step('', undefined, 0, 'arrive')]);
-  await ctx.route(/routing\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+  await ctx.route(/(routing|valhalla1)\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
     body: JSON.stringify({ code: 'Ok', routes: [lanes, main] }) }));
   const page = await ctx.newPage();
   page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
@@ -354,6 +360,48 @@ async function checkMainRoads(browser, origin) {
   if (got.n !== 2) problems.push(`expected 2 route options, got ${got.n}`);
   if (!got.refs?.includes('A5151')) problems.push(`default route is not the main-road one (refs: ${got.refs})`);
   if (!/main roads/.test(got.chips)) problems.push(`route chips don't label the main-road route (got "${got.chips}")`);
+  await ctx.close();
+  return problems;
+}
+
+// Driving routes come from Valhalla (it offers main-road alternatives OSRM doesn't), with its
+// split roundabout steps joined back into one, and OSRM is used when Valhalla is down. Mocked only.
+async function checkCarRouter(browser, origin) {
+  const problems = [];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London' });
+  await mockNetwork(ctx, origin, new Set());
+  await ctx.addInitScript(() => { try { localStorage.setItem('vimap.family.v1', '"standard"'); } catch {} });
+  const a = [-3.432, 53.333], b = [-3.392, 53.334], m = [-3.424, 53.3292];
+  const step = (name, type, dist, extra = {}) => ({ name, distance: dist, duration: dist / 12, weight: dist / 12, maneuver: Object.assign({ type, modifier: 'left', location: m, bearing_after: 90 }, extra), geometry: { type: 'LineString', coordinates: [a, m, b] } });
+  const rt = (dur, steps) => ({ duration: dur, distance: steps.reduce((d, x) => d + x.distance, 0), geometry: { type: 'LineString', coordinates: [a, m, b] }, legs: [{ duration: dur, distance: 0, steps }] });
+  const val = { code: 'Ok', routes: [
+    rt(434, [step('Ceri Avenue', 'depart', 100), step('Victoria Road West', 'turn', 3200, {}), step('Gronant Road', 'turn', 500), step('', 'arrive', 0)]),
+    rt(432, [step('Ceri Avenue', 'depart', 100), step('Ffordd Penrhwylfa', 'roundabout', 19, { exit: 1 }), step('Ffordd Penrhwylfa', 'exit roundabout', 676, { bearing_after: 149 }), step('Ffordd Isa; Isa Road', 'end of road', 1200), step('', 'arrive', 0)])] };
+  let valhallaUp = true, osrm = 0, valhalla = 0;
+  await ctx.route(/valhalla1\.openstreetmap\.de/, route => { valhalla++; return valhallaUp
+    ? route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(val) })
+    : route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, body: '' }); });
+  await ctx.route(/routing\.openstreetmap\.de/, route => { if (/routed-car/.test(route.request().url())) osrm++;
+    return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code: 'Ok', routes: [rt(500, [step('OSRM Road', 'depart', 100), step('', 'arrive', 0)])] }) }); });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
+  await page.goto(origin + '/index.html', { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__vimap?.map?.loaded(), null, { timeout: 20000 }).catch(() => {});
+  const got = await page.evaluate(async ([a, b]) => {
+    const v = window.__vimap; v.S.from = { ll: a, name: 'Start' };
+    await v.setDest(b, 'Home');
+    const r = v.S.alts?.find(x => x.steps.some(s => /round/.test(s.maneuver.type)));
+    return { n: v.S.alts?.length, types: r?.steps.map(s => s.maneuver.type), rb: r?.steps.find(s => s.maneuver.type === 'roundabout'), isa: r?.steps.find(s => s.maneuver.type === 'end of road')?.name };
+  }, [a, b]);
+  if (got.n !== 2) problems.push(`expected Valhalla's 2 routes, got ${got.n}`);
+  if (got.types?.includes('exit roundabout')) problems.push(`"exit roundabout" step not joined to the roundabout (${got.types})`);
+  if (got.rb && (Math.round(got.rb.distance) !== 695 || got.rb.maneuver.bearing_after !== 149)) problems.push(`joined roundabout step wrong (${got.rb.distance} m, bearing ${got.rb.maneuver.bearing_after})`);
+  if (got.isa !== 'Ffordd Isa') problems.push(`road with two names not trimmed (got "${got.isa}")`);
+  if (osrm) problems.push('asked OSRM for a car route while Valhalla was working');
+  valhallaUp = false;
+  const fb = await page.evaluate(async b => { const v = window.__vimap; await v.setDest([b[0] + 0.001, b[1]], 'Home 2'); return v.S.route?.steps[0]?.name; }, b);
+  if (fb !== 'OSRM Road' || !osrm) problems.push(`no OSRM fallback with Valhalla down (got "${fb}", ${osrm} OSRM calls)`);
+  if (!valhalla) problems.push('Valhalla never asked');
   await ctx.close();
   return problems;
 }
@@ -468,7 +516,7 @@ async function checkTrail(browser, origin) {
   const resp = () => { const step = (type, loc, g) => ({ name: 'Long Acres Road', ref: 'A5151', distance: 500, duration: 40, maneuver: { type, modifier: 'straight', location: loc }, geometry: { type: 'LineString', coordinates: g } });
     return { code: 'Ok', routes: [{ duration: 200, distance: 2000, geometry: { type: 'LineString', coordinates: coords },
       legs: [{ duration: 200, distance: 2000, steps: [step('depart', coords[0], coords), step('arrive', coords[coords.length - 1], [coords[coords.length - 1], coords[coords.length - 1]])] }] }] }; };
-  await ctx.route(/routing\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(resp()) }));
+  await ctx.route(/(routing|valhalla1)\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(resp()) }));
   const page = await ctx.newPage();
   page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
   await page.goto(origin + '/index.html', { waitUntil: 'load' });
@@ -513,7 +561,7 @@ async function checkOffline(browser, origin) {
   const step = (type, loc, g) => ({ name: 'Long Acres Road', ref: 'A5151', distance: 500, duration: 40, maneuver: { type, modifier: 'straight', location: loc }, geometry: { type: 'LineString', coordinates: g } });
   const resp = { code: 'Ok', routes: [{ duration: 200, distance: 2000, geometry: { type: 'LineString', coordinates: line },
     legs: [{ duration: 200, distance: 2000, steps: [step('depart', line[0], line), step('arrive', line[line.length - 1], [line[line.length - 1], line[line.length - 1]])] }] }] };
-  await ctx.route(/routing\.openstreetmap\.de/, route => { routes++; return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(resp) }); });
+  await ctx.route(/(routing|valhalla1)\.openstreetmap\.de/, route => { routes++; return route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(resp) }); });
   await ctx.route(/tiles\.openfreemap\.org\/planet\/test\//, route => { tiles++; return route.fulfill({ status: 200, contentType: 'application/x-protobuf', headers: { 'access-control-allow-origin': '*' }, body: Buffer.alloc(0) }); });
   await ctx.route(/overpass|kumi\.systems|private\.coffee|maps\.mail\.ru/, route => {
     const q = decodeURIComponent((route.request().postData() || route.request().url()).replace(/\+/g, ' '));
@@ -574,7 +622,7 @@ async function checkQuietNav(browser, origin) {
   const step = (type, loc, g) => ({ name: 'Long Acres Road', distance: 500, duration: 40, maneuver: { type, modifier: 'straight', location: loc }, geometry: { type: 'LineString', coordinates: g } });
   const body = JSON.stringify({ code: 'Ok', routes: [{ duration: 200, distance: 2000, geometry: { type: 'LineString', coordinates: line },
     legs: [{ duration: 200, distance: 2000, steps: [step('depart', line[0], line), step('arrive', line[line.length - 1], [line[line.length - 1], line[line.length - 1]])] }] }] });
-  await ctx.route(/routing\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body }));
+  await ctx.route(/(routing|valhalla1)\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body }));
   const page = await ctx.newPage();
   page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
   await page.goto(origin + '/index.html', { waitUntil: 'load' });
@@ -619,7 +667,7 @@ async function checkGuides(browser, origin) {
       geolocation: { latitude: A[1], longitude: A[0] }, permissions: ['geolocation'] });
     await mockNetwork(ctx, origin, new Set());
     await ctx.addInitScript(([f, m]) => { try { localStorage.setItem('vimap.family.v1', JSON.stringify(f)); if (m) localStorage.setItem('vimap.modes.v1', JSON.stringify({ [f]: m })); } catch {} }, [family, mode]);
-    await ctx.route(/routing\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body }));
+    await ctx.route(/(routing|valhalla1)\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body }));
     await ctx.route(/overpass|kumi\.systems|private\.coffee|maps\.mail\.ru/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
       body: JSON.stringify({ elements: [{ type: 'node', id: 1, lat: J2[1] + 0.0001, lon: J2[0], tags: { highway: 'traffic_signals' } }] }) }));
     const page = await ctx.newPage();
@@ -671,7 +719,7 @@ async function checkTurnCamera(browser, origin) {
   const step = (type, mod, loc, before, after, g) => ({ name: 'Test Road', distance: 600, duration: 50, maneuver: { type, modifier: mod, location: loc, bearing_before: before, bearing_after: after }, geometry: { type: 'LineString', coordinates: g } });
   const body = JSON.stringify({ code: 'Ok', routes: [{ duration: 100, distance: 1300, geometry: { type: 'LineString', coordinates: [A, B, C] },
     legs: [{ duration: 100, distance: 1300, steps: [step('depart', 'straight', A, 0, 90, [A, B]), step('turn', 'left', B, 90, 0, [B, C]), step('arrive', 'straight', C, 0, 0, [C, C])] }] }] });
-  await ctx.route(/routing\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body }));
+  await ctx.route(/(routing|valhalla1)\.openstreetmap\.de/, route => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body }));
   const page = await ctx.newPage();
   page.on('pageerror', e => problems.push(`JS error: ${e.message}`));
   await page.goto(origin + '/index.html', { waitUntil: 'load' });
@@ -756,6 +804,9 @@ if (!LIVE) {
   let mr; try { mr = await checkMainRoads(browser, origin); } catch (e) { mr = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(mr.length ? `FAIL  main roads\n      ${mr.join('\n      ')}` : 'ok    main roads (default route sticks to A/B roads)');
   failed += mr.length ? 1 : 0;
+  let cr; try { cr = await checkCarRouter(browser, origin); } catch (e) { cr = [`test crashed: ${e.message.split('\n')[0]}`]; }
+  console.log(cr.length ? `FAIL  car router\n      ${cr.join('\n      ')}` : 'ok    car router (Valhalla routes, roundabouts joined, OSRM when Valhalla is down)');
+  failed += cr.length ? 1 : 0;
   let tc; try { tc = await checkTurnCamera(browser, origin); } catch (e) { tc = [`test crashed: ${e.message.split('\n')[0]}`]; }
   console.log(tc.length ? `FAIL  turn camera\n      ${tc.join('\n      ')}` : 'ok    turn camera (leans toward the turn and zooms in at the lights)');
   failed += tc.length ? 1 : 0;

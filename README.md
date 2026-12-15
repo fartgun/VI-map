@@ -64,7 +64,7 @@ Screenshots land in `tests/out/`. Use `LIVE=1 npm run smoke` to test against the
 All free unless noted:
 - Map tiles: OpenFreeMap (OpenStreetMap data)
 - 3D buildings: Overture Maps, falling back to OpenStreetMap buildings
-- Routes: FOSSGIS OSRM servers (routing.openstreetmap.de)
+- Routes: FOSSGIS Valhalla for driving (valhalla1.openstreetmap.de), FOSSGIS OSRM for cycling, walking and as the driving backup (routing.openstreetmap.de)
 - Search: Photon by Komoot, postcodes.io, Nominatim (house names and place details)
 - Places and speed limits: OpenStreetMap via the Overpass API
 - Speed cameras: OpenStreetMap, refreshed weekly by a GitHub job
