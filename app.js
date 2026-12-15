@@ -99,8 +99,15 @@ const BLIP_TYPES = {
 // colours a blip can be changed to (null = the type's own colour in each style)
 const BLIP_COLOURS = ['#23f0d7', '#7cc8ff', '#1a73e8', '#6fe3a0', '#188038', '#ffd84d', '#ffb25c', '#e8710a', '#ff9ec7', '#e52b6f', '#d93025', '#c3a6ff', '#5e35b1', '#ffffff', '#5f6368', '#111111'];
 const isLight = c => { const n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (r * 299 + g * 587 + b * 114) / 1000 > 150; };
+const isGame = ui => ui === 'gta' || ui === 'px';   // game styles: cursor, sounds, always the arrow player
 const blipSvg = (t, colour) => {
   const b = BLIP_TYPES[t] || BLIP_TYPES.star, d = (window.VI_GLYPH || {})[b.glyph] || '';
+  if (document.body.dataset.ui === 'px') {   // Pixel Quest: square badge with a hard pixel shadow
+    const c = colour || b.gta, ink = isLight(c) ? '#111' : '#fff';
+    return `<svg viewBox="0 0 32 32" shape-rendering="crispEdges"><rect x="5" y="5" width="25" height="25" fill="rgba(0,0,0,.5)"/><rect x="2" y="2" width="25" height="25" fill="#111"/>` +
+      `<rect x="4" y="4" width="21" height="21" fill="${c}"/><rect x="4" y="4" width="21" height="2" fill="rgba(255,255,255,.55)"/>` +
+      `<path d="${d}" fill="${ink}" fill-rule="evenodd" transform="translate(6.5 6.5) scale(.667)" shape-rendering="auto"/></svg>`;
+  }
   if (document.body.dataset.ui !== 'gta') {
     const c = colour || b.uk, ink = colour && isLight(colour) ? '#111' : '#fff';
     return `<svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="14" fill="rgba(0,0,0,.28)"/><circle cx="16" cy="16" r="14" fill="${colour && colour.toLowerCase() === '#ffffff' ? '#5f6368' : '#fff'}"/>` +
@@ -129,12 +136,17 @@ const dotSvg = ui => {
   return `<svg viewBox="0 0 84 84"><defs><linearGradient id="${id}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${c}" stop-opacity=".75"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>` +
     `<path d="M42 42L26 2h32z" fill="url(#${id})"/><circle cx="42" cy="42" r="10" fill="${c}" stroke="#fff" stroke-width="3.5"/></svg>`;
 };
-const arrowPlayerSvg = ui => ui !== 'gta'
+const arrowPlayerSvg = ui => ui === 'px'
+  ? '<svg viewBox="0 0 40 40" shape-rendering="crispEdges"><rect x="5" y="5" width="32" height="32" fill="rgba(0,0,0,.45)"/><rect x="3" y="3" width="32" height="32" fill="#fff"/><rect x="6" y="6" width="26" height="26" fill="#1b1f4a"/><path d="M19 8l8 20-8-4.5-8 4.5z" fill="#ffd23f" stroke="#2a1d10" stroke-width="1.5" stroke-linejoin="miter" shape-rendering="auto"/></svg>'
+  : ui !== 'gta'
   ? '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#1f5da8" stroke="#fff" stroke-width="3"/><path d="M20 8l8 20-8-4.5-8 4.5z" fill="#fff"/></svg>'
   : '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#141414" stroke="#fff" stroke-width="2.5"/><path d="M20 8l8 20-8-4.5-8 4.5z" fill="#fff"/></svg>';
-const playerSvg = ui => (S.camMode === 'heading' || ui === 'gta') ? arrowPlayerSvg(ui) : dotSvg(ui);   // game styles: always the arrow in a circle
+const playerSvg = ui => (S.camMode === 'heading' || isGame(ui)) ? arrowPlayerSvg(ui) : dotSvg(ui);   // game styles: always the arrow in a circle
 // destination marker. Game styles: a plain glowing pink mission-style dot (n = stop number, drawn inside)
-const wpSvg = (c, ui = T().ui, n) => ui === 'gta'
+const wpSvg = (c, ui = T().ui, n) => ui === 'px'   // Pixel Quest: a quest gem
+  ? `<svg viewBox="0 0 34 34"><path d="M17 1.5L31 17 17 32.5 3 17z" fill="#111"/><path d="M17 5L27.6 17 17 29 6.4 17z" fill="${c}"/><path d="M17 5L27.6 17H6.4z" fill="#fff" fill-opacity=".35"/>` +
+    (n ? `<text x="17" y="22" text-anchor="middle" font-family="Jersey 10,sans-serif" font-weight="700" font-size="14" fill="#111">${n}</text>` : '<rect x="14" y="14" width="6" height="6" fill="#fff"/>') + '</svg>'
+  : ui === 'gta'
   ? `<svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="15" fill="${c}" opacity=".35"/><circle cx="17" cy="17" r="11.5" fill="${c}" stroke="#fff" stroke-opacity=".85" stroke-width="2"/>` +
     (n ? `<text x="17" y="22.5" text-anchor="middle" font-family="Bebas Neue,sans-serif" font-size="16" fill="#111">${n}</text>` : '') + '</svg>'
   : `<svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="14" fill="${c}" stroke="#222" stroke-width="3"/>` +
@@ -253,7 +265,7 @@ function ensureExtras(m, big) {
     paint: { 'line-color': T().c.route, 'line-width': big ? 7 : 4, 'line-opacity': 0.35 } }, before);
   m.addLayer({ id: 'route-case', type: 'line', source: 'route',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': T().c.routeCase, 'line-width': T().ui === 'gta' ? (big ? 12 : 7) : (big ? 14 : 8) } }, before);
+    paint: { 'line-color': T().c.routeCase, 'line-width': isGame(T().ui) ? (big ? 12 : 7) : (big ? 14 : 8) } }, before);
   m.addLayer({ id: 'route-line', type: 'line', source: 'route',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': legExpr(T()), 'line-width': big ? 9 : 5 } }, before);
@@ -373,7 +385,7 @@ $('picker').addEventListener('touchend', e => {
 // ---------- markers ----------
 const playerEl = document.createElement('div');
 playerEl.className = 'player'; playerEl.innerHTML = playerSvg(T().ui);
-function refreshPlayer() { playerEl.innerHTML = playerSvg(T().ui); playerEl.classList.toggle('dot', S.camMode !== 'heading' && T().ui !== 'gta'); $('radarPlayer').innerHTML = arrowPlayerSvg(T().ui); }
+function refreshPlayer() { playerEl.innerHTML = playerSvg(T().ui); playerEl.classList.toggle('dot', S.camMode !== 'heading' && !isGame(T().ui)); $('radarPlayer').innerHTML = arrowPlayerSvg(T().ui); }
 const player = new maplibregl.Marker({ element: playerEl, rotationAlignment: 'map', pitchAlignment: 'map' });
 refreshPlayer();
 
@@ -387,8 +399,8 @@ let stopMarkers = [];
 function renderStops() {
   stopMarkers.forEach(m => m.remove()); stopMarkers = [];
   const t = T();
-  wpEl.innerHTML = wpSvg(t.ui === 'gta' ? t.c.route : legColour(S.stops.length, t));
-  wpMiniEl.style.background = t.ui === 'gta' ? t.c.route : legColour(S.stops.length, t);
+  wpEl.innerHTML = wpSvg(isGame(t.ui) ? t.c.route : legColour(S.stops.length, t));
+  wpMiniEl.style.background = isGame(t.ui) ? t.c.route : legColour(S.stops.length, t);
   S.stops.forEach((st, i) => {
     const c = legColour(i, t);
     if (!blipAt(st.ll)) {
@@ -404,14 +416,17 @@ function renderStops() {
 // When the destination or a stop is one of your blips, keep the blip on show and put a cursor ring round it
 // in the route colour (like selecting something on the game map) instead of covering it with the waypoint dot.
 const blipAt = ll => S.blips.find(b => haversine(b.ll, ll) < 4);
-const ringSvg = (c, ui) => ui === 'gta'
+const ringSvg = (c, ui) => ui === 'px'   // Pixel Quest: four corner brackets, like a selection box in an RPG menu
+  ? `<svg viewBox="0 0 64 64" shape-rendering="crispEdges"><path d="M6 20V6h14M44 6h14v14M58 44v14H44M20 58H6V44" fill="none" stroke="#111" stroke-width="8"/>` +
+    `<path d="M6 20V6h14M44 6h14v14M58 44v14H44M20 58H6V44" fill="none" stroke="${c}" stroke-width="4"/></svg>`
+  : ui === 'gta'
   ? `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="rgba(0,0,0,.5)" stroke-width="7" pathLength="100" stroke-dasharray="19 6" stroke-dashoffset="9.5"/>` +
     `<circle cx="32" cy="32" r="26" fill="none" stroke="${c}" stroke-width="4" pathLength="100" stroke-dasharray="19 6" stroke-dashoffset="9.5" stroke-linecap="round"/></svg>`
   : `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="25" fill="${c}" fill-opacity=".18" stroke="#fff" stroke-width="7"/><circle cx="32" cy="32" r="25" fill="none" stroke="${c}" stroke-width="4"/></svg>`;
 function markDestBlips() {
   const t = T(), on = new Map();
   // game styles: the cursor turns blue once it's where you're heading, like selecting a mission on the game map
-  if (S.dest) { const b = blipAt(S.dest.ll); if (b) on.set(b, t.ui === 'gta' ? (t.c.route2 || t.c.route) : legColour(S.stops.length, t)); }
+  if (S.dest) { const b = blipAt(S.dest.ll); if (b) on.set(b, isGame(t.ui) ? (t.c.route2 || t.c.route) : legColour(S.stops.length, t)); }
   S.stops.forEach((st, i) => { const b = blipAt(st.ll); if (b && !on.has(b)) on.set(b, legColour(i, t)); });
   if (S.dest) { if (blipAt(S.dest.ll)) wpMarker.remove(); else wpMarker.setLngLat(S.dest.ll).addTo(map); }
   for (const m of blipMarkers) {
@@ -1304,6 +1319,7 @@ const isTurn = st => !!st?.maneuver && !/^(depart|arrive)$/.test(st.maneuver.typ
 function turnCol(t) {
   if (t.ui === 'std') return { fill: '#ffffff', cas: t.mode === 'dark' ? '#0b1f3a' : '#174ea6' };
   if (t.ui === 'gta') return { fill: '#ffffff', cas: '#111111' };
+  if (t.ui === 'px') return { fill: '#ffffff', cas: '#2a1d10' };
   return { fill: '#ffffff', cas: '#111111' };
 }
 // arrowhead: tip at the top, the middle of its base at the centre of the image. Drawn twice,
@@ -1362,6 +1378,10 @@ const ICON = {
   uk: {   // sign 543 (traffic signals ahead) and sign 611 (mini roundabout / give way to the right)
     sig: '<svg viewBox="0 0 28 25"><path d="M14 1.8L26.6 23.4H1.4z" fill="#fff" stroke="#d4002a" stroke-width="2.6" stroke-linejoin="round"/><rect x="11" y="8.2" width="6" height="12.6" rx="1.2" fill="#000"/><circle cx="14" cy="10.8" r="1.5" fill="#e4002b"/><circle cx="14" cy="14.5" r="1.5" fill="#f6a800"/><circle cx="14" cy="18.2" r="1.5" fill="#00a651"/></svg>',
     round: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#1f5da8" stroke="#fff" stroke-width="1.2"/><g fill="#fff"><path d="M12 4.2a7.8 7.8 0 015.6 2.4l1.3-1.3.4 4.6-4.6-.4 1.4-1.4A5.6 5.6 0 0012 6.4z"/><path d="M12 4.2a7.8 7.8 0 015.6 2.4l1.3-1.3.4 4.6-4.6-.4 1.4-1.4A5.6 5.6 0 0012 6.4z" transform="rotate(120 12 12)"/><path d="M12 4.2a7.8 7.8 0 015.6 2.4l1.3-1.3.4 4.6-4.6-.4 1.4-1.4A5.6 5.6 0 0012 6.4z" transform="rotate(240 12 12)"/></g></svg>'
+  },
+  px: {   // square pixel badges
+    sig: '<svg viewBox="0 0 24 24" shape-rendering="crispEdges"><rect x="1" y="1" width="22" height="22" fill="#ffd23f" stroke="#111" stroke-width="2"/><rect x="8" y="4" width="8" height="16" fill="#111"/><rect x="10" y="6" width="4" height="3" fill="#ff4f7b"/><rect x="10" y="10.5" width="4" height="3" fill="#ffd23f"/><rect x="10" y="15" width="4" height="3" fill="#6fe3a0"/></svg>',
+    round: '<svg viewBox="0 0 24 24" shape-rendering="crispEdges"><rect x="1" y="1" width="22" height="22" fill="#7cc8ff" stroke="#111" stroke-width="2"/><path d="M12 6.2a5.8 5.8 0 105.5 4" fill="none" stroke="#111" stroke-width="2.6" shape-rendering="auto"/><path d="M14.6 10.2l3.1.6.7-3.1" fill="none" stroke="#111" stroke-width="2.6" shape-rendering="auto"/></svg>'
   },
   gta: {   // pastel badges, like the game's map icons
     sig: '<svg viewBox="0 0 24 24"><rect x="1" y="1" width="22" height="22" rx="6" fill="#ffd84d" stroke="#111" stroke-width="1.5"/><rect x="8.2" y="4" width="7.6" height="16" rx="3" fill="#111"/><circle cx="12" cy="7.6" r="1.6" fill="#ff9ec7"/><circle cx="12" cy="12" r="1.6" fill="#ffd84d"/><circle cx="12" cy="16.4" r="1.6" fill="#6fe3a0"/></svg>',
@@ -1687,7 +1707,7 @@ let dlgType = 'star', dlgColour = null;
 function paintBlipChooser() {
   $('blipTypes').innerHTML = Object.entries(BLIP_TYPES).map(([k, v]) =>
     `<button type="button" data-t="${k}">${blipSvg(k, dlgColour)}${esc(v.label)}</button>`).join('');
-  const def = BLIP_TYPES[dlgType] || BLIP_TYPES.star, defC = document.body.dataset.ui === 'gta' ? def.gta : def.uk;
+  const def = BLIP_TYPES[dlgType] || BLIP_TYPES.star, defC = isGame(document.body.dataset.ui) ? def.gta : def.uk;
   $('blipColours').innerHTML = `<button type="button" data-c="" class="def" title="Default colour" style="--c:${defC}"><span>Default</span></button>` +
     BLIP_COLOURS.map(c => `<button type="button" data-c="${c}" title="${c}" style="--c:${c}"></button>`).join('');
   if (typeof paintTypes === 'function') paintTypes();

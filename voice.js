@@ -21,7 +21,8 @@ function pickVoice() {
 const STYLE = {
   std: { rate: 1, pitch: 1, start: d => `Starting route to ${d}.`, arrive: d => `You have arrived at ${d}.` },
   uk: { rate: 0.95, pitch: 0.95, start: d => `Route to ${d}. Drive safely.`, arrive: d => `You have reached ${d}.` },
-  gta: { rate: 1.08, pitch: 0.85, start: d => `Route set to ${d}. Let's go.`, arrive: d => `Destination reached. ${d}.` }
+  gta: { rate: 1.08, pitch: 0.85, start: d => `Route set to ${d}. Let's go.`, arrive: d => `Destination reached. ${d}.` },
+  px: { rate: 1.02, pitch: 1.1, start: d => `New quest. Head to ${d}.`, arrive: d => `Quest complete. You have reached ${d}.` }
 };
 const look = () => STYLE[V.T().ui] || STYLE.std;
 

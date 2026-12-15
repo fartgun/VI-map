@@ -371,10 +371,11 @@ let pinM = null;
 let ringM = null;
 function showPin(ll) {
   hidePin();
-  if (document.body.dataset.ui === 'gta') {   // game styles: white cursor ring, like picking something on the game map
+  const ui = document.body.dataset.ui;
+  if (ui === 'gta' || ui === 'px') {   // game styles: white cursor ring, like picking something on the game map
     if (V.isRouted(ll)) return;               // it already has its coloured destination ring
     if (!ringM) { const el = document.createElement('div'); el.className = 'selRing'; ringM = new maplibregl.Marker({ element: el }); }
-    ringM.getElement().innerHTML = V.ringSvg('#ffffff', 'gta');
+    ringM.getElement().innerHTML = V.ringSvg('#ffffff', ui);
     ringM.setLngLat(ll).addTo(map); return;
   }
   if (!pinM) { const el = document.createElement('div'); el.className = 'selPin'; pinM = new maplibregl.Marker({ element: el, anchor: 'bottom' }); }
@@ -836,7 +837,7 @@ $('pickOk').onclick = () => {
 // ============ app feel ============
 // status bar colour follows the map style
 const meta = document.querySelector('meta[name=theme-color]');
-const paintBar = () => { const dark = document.body.dataset.mode === 'dark' || document.body.dataset.ui === 'gta'; if (meta) meta.content = dark ? '#0f0f14' : '#ffffff'; };
+const paintBar = () => { const dark = document.body.dataset.mode === 'dark' || document.body.dataset.ui === 'gta' || document.body.dataset.ui === 'px'; if (meta) meta.content = dark ? '#0f0f14' : '#ffffff'; };
 new MutationObserver(paintBar).observe(document.body, { attributes: true, attributeFilter: ['data-ui', 'data-mode'] }); paintBar();
 // one-time tip to install as an app (only in a normal browser tab on a phone)
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;

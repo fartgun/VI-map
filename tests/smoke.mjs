@@ -26,6 +26,8 @@ const STYLES = [
   { name: 'uk-roads',       family: 'uk',       mode: null,    ui: 'uk',  dark: false },
   { name: 'gta6-day',       family: 'gta6',     mode: 'day',   ui: 'gta', dark: false },
   { name: 'gta6-night',     family: 'gta6',     mode: 'night', ui: 'gta', dark: true },
+  { name: 'pixel-day',      family: 'pixel',    mode: 'day',   ui: 'px',  dark: false },
+  { name: 'pixel-night',    family: 'pixel',    mode: 'night', ui: 'px',  dark: true },
 ];
 const DEVICES = [
   { name: 'phone', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 },
@@ -432,7 +434,7 @@ async function checkGuides(browser, origin) {
   const body = JSON.stringify({ code: 'Ok', routes: [{ duration: 120, distance: 900, geometry: { type: 'LineString', coordinates: coords },
     legs: [{ duration: 120, distance: 900, steps: [step('depart', 'straight', A, seg(A, J1), 'Ffordd Las', ''), step('turn', 'right', J1, seg(J1, J2), 'Tynewydd Road', 'B5118'),
       step('turn', 'left', J2, seg(J2, E), 'Rhyl Coast Road', 'A548'), step('arrive', 'straight', E, [E, E], '', '')] }] }] });
-  for (const [family, mode, ui] of [['standard', 'dark', 'std'], ['uk', null, 'uk'], ['gta6', 'night', 'gta']]) {
+  for (const [family, mode, ui] of [['standard', 'dark', 'std'], ['uk', null, 'uk'], ['gta6', 'night', 'gta'], ['pixel', 'day', 'px']]) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, serviceWorkers: 'block', locale: 'en-GB', timezoneId: 'Europe/London',
       geolocation: { latitude: A[1], longitude: A[0] }, permissions: ['geolocation'] });
     await mockNetwork(ctx, origin, new Set());

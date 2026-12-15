@@ -79,7 +79,7 @@ const THEMES = [
     }
   },
   {
-    id: 'vi-night', name: 'GTA VI Night', ui: 'gta', mode: 'dark', font: 'Bebas Neue', upper: true, day: false,
+    id: 'vi-night', name: 'GTA VI Night', ui: 'gta', mode: 'dark', font: 'Bebas Neue', upper: true, day: false, game: true,
     c: {
       land: '#1f1c4e', res: '#211e52', park: '#13695a', wood: '#11604f', grass: '#13695a', sand: '#2f2b62',
       water: '#3c3b8c', waterEdge: '#4b4aa0', river: '#3c3b8c', aero: '#26235a', rail: '#55588a', path: '#6d7099',
@@ -98,7 +98,7 @@ const THEMES = [
     }
   },
   {
-    id: 'vi-day', name: 'GTA VI Day', ui: 'gta', mode: 'light', font: 'Bebas Neue', upper: true, day: true,
+    id: 'vi-day', name: 'GTA VI Day', ui: 'gta', mode: 'light', font: 'Bebas Neue', upper: true, day: true, game: true,
     c: {
       land: '#bfdca5', res: '#cfe2b8', park: '#93c97a', wood: '#7fbd6a', grass: '#a6d38f', sand: '#ecdcaa',
       water: '#4fa9dc', waterEdge: '#3f97cc', river: '#4fa9dc', aero: '#d6dcc4', rail: '#8e9686', path: '#e9eedd',
@@ -115,6 +115,46 @@ const THEMES = [
         'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85, 'atmosphere-blend': 0.6 },
       light: '#fffaf0'
     }
+  },
+  {
+    // Pixel Quest: an original 16-bit RPG overworld look. Grass and forest, dirt-track roads,
+    // terracotta roofs, gold quest route, square pixel icons, Jersey 10
+    id: 'px-day', name: 'Pixel Quest Day', ui: 'px', mode: 'light', font: 'Jersey 10', upper: false, day: true, game: true, px: true,
+    c: {
+      land: '#8ccf62', res: '#a9d97a', park: '#5fb948', wood: '#2f8f46', grass: '#7cc955', sand: '#f1d98a',
+      water: '#3f7fe0', waterEdge: '#bfe6ff', river: '#3f7fe0', aero: '#c9d79a', rail: '#6b5a44', path: '#e9d49a',
+      minor: '#efd9a0', minorCase: '#9c7442',
+      tertiary: '#f3dc9f', tertiaryCase: '#93693a',
+      secondary: '#f6d88a', secondaryCase: '#8c6232',
+      primary: '#f7cd6a', primaryCase: '#7f5426',
+      trunk: '#e7e2d4', trunkCase: '#5e574b',
+      motorway: '#e7e2d4', motorwayCase: '#4f483d',
+      bld: ['#e98a62', '#d9734f', '#c65f42', '#b04e38'], bldOpacity: 1,
+      label: '#ffffff', halo: '#2a1d10', roadLabel: '#ffffff', waterLabel: '#ffffff', boundary: '#6b3fa0',
+      route: '#ffd23f', route2: '#ff4f7b', routeCase: '#2a1d10',
+      sky: { 'sky-color': '#5fb3ff', 'horizon-color': '#d9f1ff', 'fog-color': '#cfe9c0',
+        'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85, 'atmosphere-blend': 0.6 },
+      light: '#fffaf0'
+    }
+  },
+  {
+    id: 'px-night', name: 'Pixel Quest Night', ui: 'px', mode: 'dark', font: 'Jersey 10', upper: false, day: false, game: true, px: true,
+    c: {
+      land: '#1e3a3a', res: '#24433f', park: '#1d5142', wood: '#123a30', grass: '#1f4a3e', sand: '#4a4a52',
+      water: '#16245e', waterEdge: '#5a7fe0', river: '#16245e', aero: '#2a3f45', rail: '#5c5f78', path: '#6f7488',
+      minor: '#6c7391', minorCase: '#141a2e',
+      tertiary: '#7a819e', tertiaryCase: '#141a2e',
+      secondary: '#8a90aa', secondaryCase: '#141a2e',
+      primary: '#d9b45c', primaryCase: '#2a1d10',
+      trunk: '#e8c66a', trunkCase: '#2a1d10',
+      motorway: '#f2d47a', motorwayCase: '#2a1d10',
+      bld: ['#3d4a73', '#46557f', '#50608c', '#5b6c99'], bldOpacity: 1,
+      label: '#ffffff', halo: '#0b0f1e', roadLabel: '#ffffff', waterLabel: '#bcd0ff', boundary: '#b08ae0',
+      route: '#ffd23f', route2: '#ff4f7b', routeCase: '#0b0f1e',
+      sky: { 'sky-color': '#070a1c', 'horizon-color': '#2b3a6e', 'fog-color': '#1e2f3a',
+        'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.8, 'atmosphere-blend': 0.6 },
+      light: '#c8d4ff'
+    }
   }
 ];
 
@@ -124,13 +164,15 @@ function makeStyle(theme, mini) {
   const w = (a, b, c) => ['interpolate', ['exponential', 1.6], ['zoom'], 6, a, 12, b, 18, c];
   const name = ['coalesce', ['get', 'name:latin'], ['get', 'name']];
   const txt = theme.upper ? ['upcase', name] : name;
+  const big = theme.upper || theme.px;   // narrow display fonts (Bebas Neue, Jersey 10) need bigger text
+  const cap = theme.px ? { 'line-cap': 'square', 'line-join': 'miter' } : { 'line-cap': 'round', 'line-join': 'round' };
   const road = (id, classes, minzoom, color, casing, width) => {
     const out = [];
     if (casing) out.push({ id: id + '-case', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom,
-      filter: cls(...classes), layout: { 'line-cap': 'round', 'line-join': 'round' },
+      filter: cls(...classes), layout: cap,
       paint: { 'line-color': casing, 'line-width': w(width[0] + 0.8, width[1] + 1.6, width[2] + 3.5) } });
     out.push({ id, type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom,
-      filter: cls(...classes), layout: { 'line-cap': 'round', 'line-join': 'round' },
+      filter: cls(...classes), layout: cap,
       paint: { 'line-color': color, 'line-width': w(...width) } });
     return out;
   };
@@ -146,7 +188,7 @@ function makeStyle(theme, mini) {
     { id: 'landuse-green', type: 'fill', source: 'omt', 'source-layer': 'landuse',
       filter: cls('cemetery', 'pitch', 'playground', 'garden', 'stadium'), paint: { 'fill-color': C.park } },
     { id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water', paint: { 'fill-color': C.water } },
-    { id: 'water-edge', type: 'line', source: 'omt', 'source-layer': 'water', paint: { 'line-color': C.waterEdge, 'line-width': 1.2 } },
+    { id: 'water-edge', type: 'line', source: 'omt', 'source-layer': 'water', paint: { 'line-color': C.waterEdge, 'line-width': theme.px ? ['interpolate', ['linear'], ['zoom'], 10, 1.2, 16, 3] : 1.2 } },
     { id: 'waterway', type: 'line', source: 'omt', 'source-layer': 'waterway',
       paint: { 'line-color': C.river, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.5, 16, 4] } },
     { id: 'aeroway', type: 'fill', source: 'omt', 'source-layer': 'aeroway', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': C.aero } },
@@ -165,7 +207,7 @@ function makeStyle(theme, mini) {
   ];
 
   if (!mini) {
-    const halo = { 'text-color': C.label, 'text-halo-color': C.halo, 'text-halo-width': theme.upper ? 1.7 : 1.8 };
+    const halo = { 'text-color': C.label, 'text-halo-color': C.halo, 'text-halo-width': theme.px ? 2 : theme.upper ? 1.7 : 1.8 };
     const refOk = ['all', ['has', 'ref'], ['<=', ['length', ['get', 'ref']], 6]];
     const shield = ['case',
       ['==', ['get', 'class'], 'motorway'], 'shield-m',
@@ -198,13 +240,13 @@ function makeStyle(theme, mini) {
       { id: 'road-label', type: 'symbol', source: 'omt', 'source-layer': 'transportation_name', minzoom: 14,
         filter: ['has', 'name'],
         layout: { 'symbol-placement': 'line', 'text-field': txt, 'text-font': F,
-          'text-size': ['interpolate', ['linear'], ['zoom'], 14, theme.upper ? 15 : 12, 18, theme.upper ? 23 : 15], 'text-letter-spacing': theme.upper ? 0.04 : 0.02,
+          'text-size': ['interpolate', ['linear'], ['zoom'], 14, big ? 15 : 12, 18, big ? 23 : 15], 'text-letter-spacing': big ? 0.04 : 0.02,
           'text-max-angle': 30, 'symbol-spacing': 350 },
         paint: { ...halo, 'text-color': C.roadLabel } },
       { id: 'road-shield', type: 'symbol', source: 'omt', 'source-layer': 'transportation_name', minzoom: 8,
         filter: ['all', refOk, ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'], true, false]],
         layout: { 'symbol-placement': 'line', 'symbol-spacing': 500, 'text-field': ['get', 'ref'], 'text-font': F,
-          'text-size': theme.upper ? 15 : 12, 'text-rotation-alignment': 'viewport', 'icon-rotation-alignment': 'viewport',
+          'text-size': big ? 15 : 12, 'text-rotation-alignment': 'viewport', 'icon-rotation-alignment': 'viewport',
           'icon-image': shield, 'icon-text-fit': 'both', 'icon-text-fit-padding': [2, 5, 1, 5] },
         paint: { 'text-color': shieldInk } },
       { id: 'water-label', type: 'symbol', source: 'omt', 'source-layer': 'water_name',
@@ -217,20 +259,20 @@ function makeStyle(theme, mini) {
         filter: ['all', ['>=', ['get', 'rank'], r0], ['<=', ['get', 'rank'], r1], ['has', 'name'],
           ['!', ['match', ['get', 'class'], POI_SKIP, true, false]]],
         layout: { 'icon-image': ['concat', 'poi-', ['get', 'class'], '-', ['coalesce', ['get', 'subclass'], '']],
-          'icon-size': theme.ui !== 'gta' ? 0.9 : 0.85, 'icon-anchor': 'center', 'text-field': txt, 'text-font': F,
-          'text-size': theme.upper ? 17 : 12, 'text-max-width': 8,
+          'icon-size': theme.ui === 'std' || theme.ui === 'uk' ? 0.9 : 0.85, 'icon-anchor': 'center', 'text-field': txt, 'text-font': F,
+          'text-size': big ? 17 : 12, 'text-max-width': 8,
           'text-variable-anchor': ['top', 'right', 'left', 'bottom'], 'text-radial-offset': theme.ui !== 'gta' ? 1.05 : 1.15, 'text-justify': 'auto',
           'text-optional': true, 'symbol-sort-key': ['get', 'rank'] },
         paint: halo
       })),
       { id: 'place-small', type: 'symbol', source: 'omt', 'source-layer': 'place',
         filter: cls('suburb', 'neighbourhood', 'quarter', 'village', 'hamlet'), minzoom: 10,
-        layout: { 'text-field': txt, 'text-font': FB, 'text-size': theme.upper ? 22 : 14, 'text-letter-spacing': theme.upper ? 0.05 : 0 },
+        layout: { 'text-field': txt, 'text-font': FB, 'text-size': big ? 22 : 14, 'text-letter-spacing': big ? 0.05 : 0 },
         paint: halo },
       { id: 'place-big', type: 'symbol', source: 'omt', 'source-layer': 'place',
         filter: cls('city', 'town', 'country', 'state', 'continent'),
         layout: { 'text-field': txt, 'text-font': FB,
-          'text-size': ['interpolate', ['linear'], ['zoom'], 3, 14, 10, theme.upper ? 26 : 20], 'text-letter-spacing': theme.upper ? 0.05 : 0 },
+          'text-size': ['interpolate', ['linear'], ['zoom'], 3, 14, 10, big ? 26 : 20], 'text-letter-spacing': big ? 0.05 : 0 },
         paint: halo }
     );
   }
@@ -376,7 +418,16 @@ function addPoi(map, id, theme) {
   const key = BY_SUB[sub] || BY_CLASS[cls] || 'dot';
   const [gtaBg, ukBg] = TINT[key] || TINT.dot;
   const R = 2, glyph = new Path2D(GLYPH[key]);
-  if (theme.ui !== 'gta') {
+  if (theme.ui === 'px') {
+    // Pixel Quest: square badge, hard black outline, solid drop shadow offset down-right (no blur), chunky glyph
+    const S = 30 * R, [c, g] = canvas(S, S), o = 3 * R, w = S - 2 * o - 2 * R;
+    g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(o + 2 * R, o + 2 * R, w, w);
+    g.fillStyle = '#111111'; g.fillRect(o, o, w, w);
+    g.fillStyle = gtaBg; g.fillRect(o + 2 * R, o + 2 * R, w - 4 * R, w - 4 * R);
+    g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(o + 2 * R, o + 2 * R, w - 4 * R, 2 * R);   // pixel highlight
+    g.save(); g.translate(o + w / 2 - 7.5 * R, o + w / 2 - 7.5 * R); g.scale(15 / 24 * R, 15 / 24 * R); g.fillStyle = '#111111'; g.fill(glyph, 'evenodd'); g.restore();
+    map.addImage(id, g.getImageData(0, 0, S, S), { pixelRatio: R });
+  } else if (theme.ui !== 'gta') {
     // Google-style: solid colour circle, white ring, bold white glyph, little shadow
     const S = 30 * R, [c, g] = canvas(S, S);
     g.beginPath(); g.arc(S / 2, S / 2 + R, 13 * R, 0, 7); g.fillStyle = 'rgba(0,0,0,.28)'; g.fill();
@@ -406,7 +457,8 @@ window.VI_THEMES = THEMES;
 window.VI_FAMILIES = [
   { id: 'standard', name: 'Standard', cat: 'Standard', ui: 'std', variants: [['light', 'Light', 'std-light'], ['dark', 'Dark', 'std-dark']], auto: 'system' },
   { id: 'uk', name: 'UK Roads', cat: 'Countries', ui: 'uk', theme: 'uk' },
-  { id: 'gta6', name: 'GTA VI', cat: 'Games', ui: 'gta', variants: [['day', 'Day', 'vi-day'], ['night', 'Night', 'vi-night']], auto: 'sun' }
+  { id: 'gta6', name: 'GTA VI', cat: 'Games', ui: 'gta', variants: [['day', 'Day', 'vi-day'], ['night', 'Night', 'vi-night']], auto: 'sun' },
+  { id: 'pixel', name: 'Pixel Quest', cat: 'Games', ui: 'px', variants: [['day', 'Day', 'px-day'], ['night', 'Night', 'px-night']], auto: 'sun' }
 ];
 window.VI_GLYPH = GLYPH;
 window.viTheme = id => THEMES.find(t => t.id === id) || THEMES[0];

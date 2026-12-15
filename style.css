@@ -1,4 +1,5 @@
 @font-face{font-family:'Transport';src:url('fonts/AG-Transport-Heavy.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'Jersey 10';src:url('fonts/Jersey10-Regular.ttf') format('truetype');font-display:swap}
 :root{--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)}
 /* theme tokens */
 body[data-ui=uk]{--font:'Transport',Inter,system-ui,sans-serif;--upper:none;--panel:#ffffff;--ink:#111;--dim:#555;--line:#111;
@@ -9,6 +10,8 @@ body[data-ui=std][data-mode=dark]{--panel:#2b2d31;--ink:#e8eaed;--dim:#a8adb3;--
   --shadow:0 2px 10px rgba(0,0,0,.5);--hl:rgba(138,180,248,.14)}
 body[data-ui=gta]{--font:'Bebas Neue',Inter,system-ui,sans-serif;--upper:uppercase;--panel:rgba(10,10,14,.86);--ink:#fff;--dim:#b8b8c8;--line:rgba(255,255,255,.14);
   --accent:#ff6fa8;--accentInk:#111;--radius:10px;--shadow:0 3px 14px rgba(0,0,0,.45);--bw:0px;--hl:rgba(255,111,168,.18)}
+body[data-ui=px]{--font:'Jersey 10',Inter,system-ui,sans-serif;--upper:none;--panel:#1b1f4a;--ink:#fff;--dim:#b9bde6;--line:rgba(255,255,255,.22);
+  --accent:#ffd23f;--accentInk:#1b1f4a;--radius:3px;--shadow:0 0 0 2px #fff,0 0 0 4px #0c0e24,5px 6px 0 3px rgba(0,0,0,.3);--bw:0px;--hl:rgba(255,210,63,.16)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:#111;color:var(--ink);font:15px/1.35 Inter,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 button,input{font:inherit;color:inherit}
@@ -153,6 +156,7 @@ body.picking #top,body.picking #nav,body.picking #radarBox,body.picking #hudRigh
 .pk-row{display:flex;align-items:center;gap:14px;width:100%;max-width:520px}
 #pkName{flex:1;text-align:center;color:#fff;font:700 clamp(28px,7vw,42px)/1.1 Inter,sans-serif;text-shadow:0 2px 10px rgba(0,0,0,.6)}
 #pkName.f-uk{font-family:'Transport',Inter,sans-serif;font-weight:400}
+#pkName.f-px{font-family:'Jersey 10',Inter,sans-serif;font-weight:400;font-size:clamp(32px,8vw,50px);text-shadow:3px 3px 0 #0c0e24}
 #pkName.f-gta{font-family:'Bebas Neue',Inter,sans-serif;font-weight:400;letter-spacing:.04em;font-size:clamp(38px,9vw,56px)}
 #pkDots{display:flex;gap:7px}
 #pkDots i{width:10px;height:10px;border-radius:5px;background:rgba(255,255,255,.4);transition:width .2s}
@@ -699,7 +703,7 @@ body.pickHome::after{content:'';position:fixed;left:50%;top:50%;width:34px;heigh
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 34'%3E%3Cpath d='M13 1a12 12 0 0112 12c0 8-12 20-12 20S1 21 1 13A12 12 0 0113 1z' fill='%23e53935' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='13' cy='13' r='4.5' fill='%23fff'/%3E%3C/svg%3E") center/contain no-repeat;filter:drop-shadow(0 3px 4px rgba(0,0,0,.4))}
 body.pickHome #gtaCursor{display:none!important}
 
-body:not([data-ui=gta]) .gta-only{display:none!important}
+body:not([data-ui=gta]):not([data-ui=px]) .gta-only{display:none!important}
 .set-h{margin:16px 2px 8px;color:var(--dim);font:600 13px Inter,sans-serif;text-transform:uppercase;letter-spacing:.08em}
 #settingsSheet .det-rows{margin-top:0}
 .set-g{background:var(--hl);border-radius:16px;padding:12px 14px;font:14px Inter,sans-serif}
@@ -808,3 +812,38 @@ body[data-ui=gta] .bub{max-width:min(72vw,300px)}
 /* GTA VI: a selected place gets a white cursor ring instead of the red pin */
 .selRing{width:62px;height:62px;pointer-events:none}
 .selRing svg{width:100%;height:100%;animation:blipRingIn .25s ease-out}
+
+/* Pixel Quest: RPG menu boxes (navy, white frame, hard shadow), Jersey 10 everywhere, square corners, gold accents */
+body[data-ui=px],body[data-ui=px] *{font-family:'Jersey 10',Inter,system-ui,sans-serif!important;font-weight:400!important;font-synthesis:none;font-size-adjust:.56;letter-spacing:.02em}
+body[data-ui=px] :is(button,input,select,.pill,#search,#results,#nav,#speed,#dlg,#ctx,#toast,#selCard,#pickBar,.set-g,.stopChip,#camAlert,.bub,
+  #placeSheet,#detailsSheet,#settingsSheet,#homePanel,#dirPanel,#top,#fabs,#area,.fab,.ps-main,#tripStart,#endTrip,#recentrePill,#legend,.altList button,#phoneModes,.hp-chips button){border-radius:3px!important}
+body[data-ui=px] #tripStart{background:#3ecf6a;color:#0c0e24}
+body[data-ui=px] :is(#placeSheet,#detailsSheet,#settingsSheet,#homePanel){border-radius:6px 6px 0 0!important;box-shadow:0 0 0 2px #fff,0 0 0 4px #0c0e24}
+body[data-ui=px] #nav{background:var(--panel);color:#fff}
+body[data-ui=px] #navArrow{background:var(--accent);border-radius:3px}
+body[data-ui=px] #navArrow svg path{fill:#1b1f4a}
+body[data-ui=px] #navDist{color:var(--accent)}
+body[data-ui=px] #navRef{background:#ffd23f;color:#1b1f4a}
+body[data-ui=px] #area{color:#fff;text-shadow:2px 0 0 #0c0e24,-2px 0 0 #0c0e24,0 2px 0 #0c0e24,0 -2px 0 #0c0e24,2px 2px 0 #0c0e24,-2px 2px 0 #0c0e24,2px -2px 0 #0c0e24,-2px -2px 0 #0c0e24,4px 4px 0 rgba(0,0,0,.35)}
+body[data-ui=px] #areaName{font-size:clamp(24px,3.8vw,34px);font-weight:700;line-height:1}
+body[data-ui=px] #areaSub{font-size:16px;color:#ffd23f}
+body[data-ui=px] #radar{box-shadow:0 0 0 2px #fff,0 0 0 4px #0c0e24,4px 5px 0 3px rgba(0,0,0,.3)}
+body[data-ui=px] #legend{background:#1b1f4a;box-shadow:-2px 0 0 #fff,-4px 0 0 #0c0e24}
+body[data-ui=px] #legend h2{font-weight:700}
+body[data-ui=px] #dlg{background:#1b1f4a;border-top:0;box-shadow:0 0 0 2px #fff,0 0 0 4px #0c0e24,6px 7px 0 4px rgba(0,0,0,.35)}
+body[data-ui=px] #toast{border-left:0}
+body[data-ui=px] .ps-main{background:var(--accent);color:var(--accentInk)}
+body[data-ui=px] .ps-stat b.open{color:#6fe3a0}
+body[data-ui=px] #selCard{border-left:0;background:#1b1f4a;color:#fff;box-shadow:0 0 0 2px #fff,0 0 0 4px #0c0e24,5px 6px 0 3px rgba(0,0,0,.3)}
+body[data-ui=px] #selCard button{background:var(--accent);color:#1b1f4a;font-size:17px;font-weight:700}
+body[data-ui=px] #scName{font-size:24px;text-transform:none;font-weight:700}
+body[data-ui=px] #scType{font-size:15px}
+body[data-ui=px] #gtaCursor .tip{font-size:19px;letter-spacing:0;background:#1b1f4a;padding:2px 8px;box-shadow:0 0 0 2px #fff,0 0 0 4px #0c0e24;text-shadow:none}
+body[data-ui=px] #chips button{background:#1b1f4a;color:#fff;box-shadow:0 0 0 2px #fff,0 0 0 4px #0c0e24}
+body[data-ui=px] #chips button.on{background:var(--accent);color:var(--accentInk)}
+body[data-ui=px] #camAlert{background:#1b1f4a;color:#fff;box-shadow:0 0 0 2px #ff4f7b,0 0 0 4px #0c0e24}
+body[data-ui=px] #camAlert b{color:#ff8fa8}
+body[data-ui=px] .bub{background:#1b1f4a;color:#fff;border:2px solid #fff;box-shadow:0 0 0 2px #0c0e24,4px 5px 0 2px rgba(0,0,0,.3);font-size:17px;font-weight:600;padding:5px 10px 4px}
+body[data-ui=px] .bub .rf{background:#ffd23f;color:#1b1f4a;border-radius:2px}
+body[data-ui=px] .bubMark .tail{background:#ffd23f;width:10px;height:10px;left:-5px;bottom:4px;border-radius:0;box-shadow:0 0 0 2px #0c0e24}
+body[data-ui=px] .bub .ic.rb b{background:#1b1f4a;color:#fff;border-radius:2px;box-shadow:0 0 0 1px #fff}

@@ -6,7 +6,8 @@ const V = window.__vimap; if (!V) return;
 const { S, map, PC } = V;
 const $ = id => document.getElementById(id);
 const LS_SOUND = 'vimap.sound.v1';
-const isGta = () => V.T().ui === 'gta';
+const isGta = () => !!V.T().game;   // every game style (GTA VI, Pixel Quest)
+const isPx = () => V.T().ui === 'px';
 
 // ---------- sounds ----------
 let ac = null, master = null, soundOn = true;
@@ -47,10 +48,22 @@ const FX = {
   open: () => { burst(900, 1.2, 0.16, 0.14); tone('sine', 300, 520, 0.12, 0.06); },
   close: () => { burst(700, 1.2, 0.14, 0.12); tone('sine', 520, 300, 0.1, 0.05); }
 };
+// Pixel Quest: chiptune bleeps (square and triangle waves only, like an old console)
+const note = (type, f, dur, vol, delay) => tone(type, f, f * 1.001, dur, vol, delay);
+const PX = {
+  tick: () => note('square', 1480, 0.018, 0.025),
+  zoom: () => note('square', 740 + Math.random() * 60, 0.03, 0.035),
+  hover: () => { note('square', 1175, 0.035, 0.04); note('square', 1568, 0.05, 0.04, 0.035); },
+  select: () => { note('square', 1047, 0.04, 0.05); note('square', 1568, 0.08, 0.05, 0.04); },
+  waypoint: () => { [523, 659, 784, 1047].forEach((f, i) => note('square', f, 0.07, 0.045, i * 0.06)); note('triangle', 262, 0.25, 0.12, 0); },
+  clear: () => { [784, 659, 523].forEach((f, i) => note('square', f, 0.06, 0.04, i * 0.055)); },
+  open: () => { tone('square', 330, 880, 0.09, 0.035); },
+  close: () => { tone('square', 880, 330, 0.08, 0.03); }
+};
 window.viFx = name => {
   if (!soundOn || !isGta() || !FX[name]) return;
   if (!audio() || ac.state !== 'running') return;
-  try { FX[name](); } catch {}
+  try { (isPx() ? PX : FX)[name](); } catch {}
 };
 function paintSoundBtn() { $('soundBtn').textContent = 'Map sounds: ' + (soundOn ? 'on' : 'off'); $('soundBtn').hidden = !isGta(); }
 $('soundBtn').addEventListener('click', () => {
