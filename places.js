@@ -38,6 +38,7 @@ const LS_CAM = 'vimap.cams.v3', CELL = 0.5, CAM_DAYS = 14;
 let camStore = store.get(LS_CAM, {});
 const camLoading = new Set();
 let camT;
+let mobCams = null;   // possible mobile camera sites (mobile-cams.json), loaded when the setting is on
 const saveD = () => store.set(LS_D, D);
 
 // ============ opening hours (common OSM formats) ============
@@ -708,7 +709,7 @@ function closeSettings() { setS.classList.remove('up'); document.body.classList.
 window.viSettings = openSettings;
 $('setClose').onclick = closeSettings;
 $('setCamAlerts').onchange = e => { D.camAlerts = e.target.checked; saveD(); };
-$('setMobCams').onchange = e => { D.mobCams = e.target.checked; saveD(); if (D.mobCams) loadMobCams(); };
+$('setMobCams').onchange = e => { D.mobCams = e.target.checked; saveD(); if (D.mobCams) loadMobCams(); applyDetails(); };
 $('setCamSound').onchange = e => { D.camSound = e.target.checked; saveD(); };
 $('setVoice').onchange = e => { window.viVoice?.setOn(e.target.checked); if (e.target.checked) window.viVoice?.test(); };
 $('setVoiceName').onchange = e => window.viVoice?.setVoice(e.target.value);
@@ -765,6 +766,9 @@ function ensureLayers() {
     if (T().ui === 'uk' && !map.hasImage('x-cam-uk')) map.addImage('x-cam-uk', ukCamSign(), { pixelRatio: 2 });
     if (!map.getLayer('x-cams')) map.addLayer({ id: 'x-cams', type: 'symbol', source: 'x-cams', minzoom: 10,
       layout: { 'icon-image': camImg, 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 15, 0.95], 'icon-allow-overlap': true, 'symbol-sort-key': 0 } });
+    if (!map.getSource('x-mobcams')) map.addSource('x-mobcams', { type: 'geojson', data: mobData() });
+    if (!map.getLayer('x-mobcams')) map.addLayer({ id: 'x-mobcams', type: 'symbol', source: 'x-mobcams', minzoom: 10,
+      layout: { 'icon-image': 'poi-mobile_camera-', 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 15, 0.95], 'icon-allow-overlap': true } }, 'x-cams');
     if (!map.getSource('x-lights')) map.addSource('x-lights', { type: 'geojson', data: lightsData() });
     if (!map.hasImage('x-light')) map.addImage('x-light', lightIcon(), { pixelRatio: 2 });
     if (!map.getLayer('x-lights')) map.addLayer({ id: 'x-lights', type: 'symbol', source: 'x-lights', minzoom: 14,
@@ -795,14 +799,14 @@ function applyDetails() {
   setF('x-transit', q ? [['!', isMatch(['bus'])]] : []);
   vis('buildings-3d', D.b3d);
   vis('x-bike', D.bike); vis('x-rail', D.transit); vis('x-transit', D.transit); vis('x-parking', D.parking || q);
-  vis('x-lights', D.lights); vis('x-cams', D.cams);
+  vis('x-lights', D.lights); vis('x-cams', D.cams); vis('x-mobcams', D.cams && D.mobCams);
   if (D.cams) loadCams();
   document.body.classList.toggle('hideBlips', !D.saved);
   document.body.classList.toggle('noLimit', !D.limit);
   if (D.lights) loadLights();
 }
 window.viNavChange = () => { try { applyDetails(); } catch {} };
-map.on('styledata', () => { if (!map.getLayer('x-bike') || !map.getLayer('x-lights') || !map.getLayer('x-cams')) ensureLayers(); });
+map.on('styledata', () => { if (!map.getLayer('x-bike') || !map.getLayer('x-lights') || !map.getLayer('x-cams') || !map.getLayer('x-mobcams')) ensureLayers(); });
 map.on('load', ensureLayers);
 if (map.isStyleLoaded()) ensureLayers();
 
@@ -909,11 +913,15 @@ const camBox = document.createElement('div'); camBox.id = 'camAlert'; camBox.hid
 let camWarned = '';
 const brg = (a, b) => { const r = Math.PI / 180, y = Math.sin((b[0] - a[0]) * r) * Math.cos(b[1] * r), x = Math.cos(a[1] * r) * Math.sin(b[1] * r) - Math.sin(a[1] * r) * Math.cos(b[1] * r) * Math.cos((b[0] - a[0]) * r); return (Math.atan2(y, x) / r + 360) % 360; };
 // possible mobile camera sites (GoSafe, Wales), opt-in: a van parks somewhere along the stretch, so the warning is wider and softer
-let mobCams = null;
+// sites are drawn on the map (with Speed Cameras on in Map Details) so you can see exactly where each one is
+function mobData() { return { type: 'FeatureCollection', features: (mobCams || []).map(([lon, lat, sp, name]) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { sp: sp || '', name: name || '' } })) }; }
+let mobLoading = false;
 function loadMobCams() {
-  if (mobCams || PC) return; mobCams = [];
-  fetch('mobile-cams.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => { mobCams = j?.p || []; }).catch(() => { mobCams = null; });
+  if (mobCams?.length || mobLoading || PC) return; mobLoading = true;
+  fetch('mobile-cams.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => { if (j?.p?.length) { mobCams = j.p; map.getSource('x-mobcams')?.setData(mobData()); } })
+    .catch(() => {}).finally(() => { mobLoading = false; });
 }
+setInterval(() => { if (D.mobCams && !mobCams?.length) loadMobCams(); }, 60000);   // no signal at start: try again
 if (D.mobCams) loadMobCams();
 function nearestAhead(list, max, cone) {
   let best = null;
@@ -932,7 +940,8 @@ setInterval(() => {
   const sp = best.c[2];
   const title = mob ? 'Possible mobile camera' : best.c[3] ? 'Average speed camera' : 'Speed camera';
   camBox.classList.toggle('mob', mob);
-  camBox.innerHTML = `<i>${svg((window.VI_GLYPH || {}).speedcam || '')}</i><div><b>${title}</b><small>${V.fmtDist(best.d)}${sp ? ' · ' + esc(sp) + ' limit' : ''}</small></div>`;
+  const where = mob && best.c[3] ? String(best.c[3]).replace(/,?\s*(Denbighshire|Flintshire|Conwy|Gwynedd|Anglesey|Wrexham|Powys)\s*$/i, '') : '';
+  camBox.innerHTML = `<i>${svg((window.VI_GLYPH || {})[mob ? 'mobcam' : 'speedcam'] || '')}</i><div><b>${title}</b><small>${V.fmtDist(best.d)}${sp ? ' · ' + esc(sp) + ' limit' : ''}</small>${where ? `<em>${esc(where)}</em>` : ''}</div>`;
   camBox.hidden = false;
   const key = best.c.slice(0, 2).join(',');
   if (key !== camWarned) {

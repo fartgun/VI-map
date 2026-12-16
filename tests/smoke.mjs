@@ -837,6 +837,10 @@ async function checkMobileCams(browser, origin) {
   const txt = await banner();
   if (!/Possible mobile camera/.test(txt)) problems.push(`no "Possible mobile camera" warning driving towards a GoSafe site (banner: "${txt}")`);
   if (!/30 limit/.test(txt)) problems.push(`warning should give the site's 30 limit (banner: "${txt}")`);
+  if (!/Prestatyn Road/.test(txt)) problems.push(`warning should name the site (banner: "${txt}")`);
+  const onMap = await page.evaluate(() => { const m = window.__vimap.map; return { vis: m.getLayer('x-mobcams') && m.getLayoutProperty('x-mobcams', 'visibility') !== 'none', n: m.getSource('x-mobcams')?._data?.features?.length || 0, img: m.hasImage('poi-mobile_camera-') }; });
+  if (!onMap.vis || onMap.n < 100) problems.push(`mobile camera sites should be drawn on the map when the setting is on (${JSON.stringify(onMap)})`);
+  if (!onMap.img) problems.push('mobile camera map icon missing');
   await page.screenshot({ path: path.join(OUT, 'mobile-camera-warning.png') });
   await ctx.close();
   return problems;
